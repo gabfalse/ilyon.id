@@ -6,7 +6,9 @@ import DashboardLayout from "../Layouts/DashboardLayout";
 import ParentDashboard from "../Pages/Parent/ParentDashboard";
 import DataAnak from "../Pages/Parent/DataAnak";
 import StudentRegistration from "../Pages/Parent/StudentRegistration";
+import ParentAttendance from "../Pages/Parent/ParentAttendance";
 import AccountSettings from "../Pages/Account/AccountSettings";
+import EditStudent from "../Pages/Parent/EditStudent";
 
 export default function ParentRoutes() {
   return (
@@ -18,7 +20,9 @@ export default function ParentRoutes() {
 
           <Route path="dashboard" element={<ParentDashboard />} />
           <Route path="data-anak" element={<DataAnak />} />
+          <Route path="data-anak/:studentId/edit" element={<EditStudent />} />
           <Route path="pendaftaran-anak" element={<StudentRegistration />} />
+          <Route path="kehadiran" element={<ParentAttendance />} />
         </Route>
       </Route>
 

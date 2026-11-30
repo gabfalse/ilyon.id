@@ -3,14 +3,12 @@ import { Link } from "react-router-dom";
 import {
   ArrowRight,
   BookOpen,
-  Building2,
   BriefcaseBusiness,
   Check,
   GraduationCap,
   Heart,
   House,
   Layers3,
-  Laptop,
   Lightbulb,
   MapPin,
   Monitor,
@@ -18,6 +16,7 @@ import {
   Sparkles,
   Users,
   UsersRound,
+  UserRoundPlus,
 } from "lucide-react";
 
 import DashboardPublicService from "../../Services/DashboardPublicService";
@@ -29,11 +28,54 @@ import PublicProgramsSection from "../../Components/PublicProgramsSection";
 
 const STATISTICS = [
   { key: "students", label: "Siswa Terdaftar", icon: Users },
-  // { key: "branches", label: "Cabang & Unit", icon: Building2 },
-  // { key: "tutors", label: "Tutor", icon: GraduationCap },
-  // { key: "staff", label: "Tim Staff", icon: BriefcaseBusiness },
   { key: "programs", label: "Program Belajar", icon: BookOpen },
   { key: "offerings", label: "Pilihan Layanan", icon: Layers3 },
+];
+
+// ==========================================
+// MAIN DESTINATIONS
+// ==========================================
+
+const MAIN_DESTINATIONS = [
+  {
+    number: "01",
+    title: "Mendaftarkan Anak",
+    description:
+      "Buat akun atau login terlebih dahulu untuk memulai proses pendaftaran anak dan mengakses layanan orang tua.",
+    detail: "Untuk orang tua dan wali peserta didik",
+    icon: UserRoundPlus,
+    iconStyle: "bg-[#EAF5F3] text-[#529F93]",
+    cardStyle: "border-[#B9DCD6] hover:border-[#529F93]",
+    buttonStyle: "bg-[#529F93] text-white hover:bg-[#438B80]",
+    buttonLabel: "Mulai Pendaftaran",
+    to: "/auth/register",
+  },
+  {
+    number: "02",
+    title: "Melihat Program",
+    description:
+      "Kenali berbagai pilihan program dan layanan pembelajaran untuk menemukan yang sesuai dengan kebutuhan belajar.",
+    detail: "Untuk calon peserta didik dan orang tua",
+    icon: BookOpen,
+    iconStyle: "bg-[#EEF1FA] text-[#6578AE]",
+    cardStyle: "border-[#D9DFF0] hover:border-[#8293C5]",
+    buttonStyle: "bg-[#35485E] text-white hover:bg-[#49667B]",
+    buttonLabel: "Jelajahi Program",
+    to: "/programs",
+  },
+  {
+    number: "03",
+    title: "Menjadi Bagian Ilyon",
+    description:
+      "Temukan kesempatan untuk berkontribusi dan berkembang bersama Ilyon Academy sebagai bagian dari tim kami.",
+    detail: "Untuk calon tutor dan staff",
+    icon: BriefcaseBusiness,
+    iconStyle: "bg-[#FFF4E2] text-[#BD8A38]",
+    cardStyle: "border-[#F0DFBF] hover:border-[#D7AD65]",
+    buttonStyle: "bg-[#A87832] text-white hover:bg-[#91672C]",
+    buttonLabel: "Lihat Kesempatan",
+    to: "/recruitment",
+  },
 ];
 
 // ==========================================
@@ -135,7 +177,7 @@ export default function Home() {
   }, [loadStatistics]);
 
   return (
-    <div className="overflow-hidden">
+    <div className="overflow-hidden bg-white">
       {/* ====================================== */}
       {/* HERO */}
       {/* ====================================== */}
@@ -144,64 +186,57 @@ export default function Home() {
         <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[#70B8AE]/15 blur-3xl sm:h-80 sm:w-80" />
         <div className="pointer-events-none absolute -bottom-32 -left-20 h-64 w-64 rounded-full bg-[#F2D9A9]/25 blur-3xl sm:h-80 sm:w-80" />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-12 sm:px-6 sm:py-16 lg:grid-cols-2 lg:gap-14 lg:px-8 lg:py-24">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-5 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:gap-14 lg:px-8 lg:py-24">
           {/* HERO TEXT */}
+
           <div>
-            <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#529F93]/20 bg-white/80 px-3 py-2 text-[10px] font-bold tracking-wide text-[#529F93] sm:px-4 sm:text-xs">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-[#70B8AE]" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#529F93]/20 bg-white/80 px-4 py-2 text-[10px] font-bold tracking-[0.15em] text-[#529F93] sm:text-xs">
+              <span className="h-2 w-2 rounded-full bg-[#70B8AE]" />
               SELAMAT DATANG DI ILYON ACADEMY
             </div>
 
-            <h1 className="mt-5 text-[2.35rem] font-extrabold leading-[1.15] tracking-tight text-[#35485E] sm:mt-6 sm:text-5xl lg:text-6xl">
+            <h1 className="mt-6 text-[2.5rem] font-extrabold leading-[1.15] tracking-tight text-[#35485E] sm:text-5xl lg:text-6xl">
               Setiap Anak Punya
               <span className="block text-[#529F93]">Potensi untuk</span>
               Bertumbuh.
             </h1>
 
-            <p className="mt-5 max-w-xl text-sm leading-7 text-[#647386] sm:mt-6 sm:text-lg sm:leading-8">
+            <p className="mt-6 max-w-xl text-sm leading-7 text-[#647386] sm:text-lg sm:leading-8">
               Temukan pengalaman belajar yang mendukung kebutuhan, kemampuan,
               dan perjalanan perkembangan anak bersama Ilyon Academy.
             </p>
 
-            {/* CTA */}
-            <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row">
-              <Link
-                to="/auth/register"
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#529F93] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#529F93]/20 transition hover:-translate-y-0.5 hover:bg-[#438B80] sm:w-auto"
-              >
-                Daftarkan Siswa
-                <ArrowRight size={18} />
-              </Link>
-
-              <Link
-                to="/about"
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#529F93]/30 bg-white px-6 py-3.5 text-sm font-bold text-[#529F93] transition hover:bg-[#EAF5F3] sm:w-auto"
-              >
-                Tentang Ilyon
-              </Link>
-            </div>
-
-            {/* BENEFITS */}
-            <div className="mt-7 flex flex-col gap-3 text-xs text-[#647386] sm:mt-9 sm:flex-row sm:flex-wrap sm:gap-x-6 sm:text-sm">
+            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs text-[#647386] sm:text-sm">
               <span className="flex items-center gap-2">
-                <Check size={16} className="shrink-0 text-[#529F93]" />
+                <Check size={17} className="text-[#529F93]" />
                 Pilihan program belajar
               </span>
 
               <span className="flex items-center gap-2">
-                <Check size={16} className="shrink-0 text-[#529F93]" />
-                Pilihan metode pembelajaran
+                <Check size={17} className="text-[#529F93]" />
+                Metode pembelajaran fleksibel
               </span>
+            </div>
+
+            <div className="mt-8">
+              <a
+                href="#pilih-kebutuhan"
+                className="inline-flex min-h-12 items-center gap-3 rounded-xl bg-[#529F93] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#529F93]/20 transition hover:-translate-y-0.5 hover:bg-[#438B80]"
+              >
+                Temukan Kebutuhan Anda
+                <ArrowRight size={18} />
+              </a>
             </div>
           </div>
 
           {/* HERO VISUAL */}
-          <div className="relative mx-auto mt-2 w-full max-w-md sm:mt-0 sm:max-w-xl">
+
+          <div className="relative mx-auto mt-2 w-full max-w-md sm:max-w-xl">
             <div className="absolute -left-3 top-8 h-16 w-16 rotate-12 rounded-2xl bg-[#F1DDAF]/70 sm:-left-5 sm:h-24 sm:w-24 sm:rounded-3xl" />
             <div className="absolute -right-3 bottom-8 h-20 w-20 rounded-full bg-[#70B8AE]/25 sm:-right-4 sm:h-28 sm:w-28" />
 
             <div className="relative rounded-[1.5rem] border border-white bg-white p-2.5 shadow-2xl shadow-[#35485E]/10 sm:rounded-[2rem] sm:p-3">
-              <div className="flex min-h-[300px] flex-col justify-between overflow-hidden rounded-[1.1rem] bg-gradient-to-br from-[#529F93] to-[#79BDB3] p-5 text-white sm:min-h-[400px] sm:rounded-[1.5rem] sm:p-9">
+              <div className="flex min-h-[310px] flex-col justify-between overflow-hidden rounded-[1.1rem] bg-gradient-to-br from-[#529F93] to-[#79BDB3] p-5 text-white sm:min-h-[420px] sm:rounded-[1.5rem] sm:p-9">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[10px] font-bold tracking-[0.2em] text-white/70 sm:text-xs">
@@ -213,19 +248,19 @@ export default function Home() {
                     </p>
                   </div>
 
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/20 sm:h-14 sm:w-14 sm:rounded-2xl">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/20 sm:h-14 sm:w-14 sm:rounded-2xl">
                     <Sparkles size={25} />
                   </div>
                 </div>
 
                 <div className="py-6 text-center sm:py-7">
                   <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-full border border-white/30 bg-white/15 shadow-inner sm:h-44 sm:w-44">
-                    <BookOpen
+                    <GraduationCap
                       size={58}
                       strokeWidth={1.4}
                       className="sm:hidden"
                     />
-                    <BookOpen
+                    <GraduationCap
                       size={88}
                       strokeWidth={1.3}
                       className="hidden sm:block"
@@ -250,6 +285,7 @@ export default function Home() {
             </div>
 
             {/* FLOATING INFO */}
+
             <div className="absolute -bottom-4 left-3 max-w-[90%] rounded-xl border border-gray-100 bg-white px-3 py-2.5 shadow-lg sm:-bottom-5 sm:-left-9 sm:rounded-2xl sm:px-4 sm:py-3">
               <p className="text-[10px] text-gray-400 sm:text-xs">
                 Pilihan pembelajaran
@@ -264,10 +300,116 @@ export default function Home() {
       </section>
 
       {/* ====================================== */}
+      {/* MAIN DESTINATIONS */}
+      {/* ====================================== */}
+
+      <section
+        id="pilih-kebutuhan"
+        className="scroll-mt-24 bg-white px-5 py-16 sm:px-6 sm:py-20 lg:px-8"
+      >
+        <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#EAF5F3] px-4 py-2 text-[10px] font-bold tracking-[0.15em] text-[#529F93] sm:text-xs">
+              <Sparkles size={14} />
+              MULAI DARI SINI
+            </span>
+
+            <h2 className="mt-5 text-2xl font-extrabold leading-tight text-[#35485E] sm:text-4xl">
+              Apa yang Ingin Anda
+              <span className="text-[#529F93]"> Lakukan?</span>
+            </h2>
+
+            <p className="mt-4 text-xs leading-7 text-gray-500 sm:text-base">
+              Pilih kebutuhan Anda untuk menemukan informasi dan layanan yang
+              tepat di Ilyon Academy.
+            </p>
+          </div>
+
+          <div className="mt-9 grid gap-5 md:grid-cols-3 sm:mt-12">
+            {MAIN_DESTINATIONS.map((item) => {
+              const Icon = item.icon;
+
+              return (
+                <article
+                  key={item.number}
+                  className={`group relative flex flex-col overflow-hidden rounded-3xl border bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl sm:p-7 ${item.cardStyle}`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div
+                      className={`flex h-14 w-14 items-center justify-center rounded-2xl transition duration-300 group-hover:scale-105 ${item.iconStyle}`}
+                    >
+                      <Icon size={27} strokeWidth={1.8} />
+                    </div>
+
+                    <span className="text-sm font-extrabold tracking-widest text-gray-200">
+                      {item.number}
+                    </span>
+                  </div>
+
+                  <div className="mt-6 flex-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#529F93]">
+                      {item.detail}
+                    </p>
+
+                    <h3 className="mt-2 text-xl font-extrabold text-[#35485E] sm:text-2xl">
+                      {item.title}
+                    </h3>
+
+                    <p className="mt-3 text-xs leading-7 text-gray-500 sm:text-sm">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <Link
+                    to={item.to}
+                    className={`mt-7 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition ${item.buttonStyle}`}
+                  >
+                    {item.buttonLabel}
+                    <ArrowRight
+                      size={17}
+                      className="transition group-hover:translate-x-1"
+                    />
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* PARENT FLOW INFORMATION */}
+
+          <div className="mt-7 rounded-2xl border border-[#DCECE8] bg-[#F5FAF8] p-5 sm:flex sm:items-center sm:gap-5 sm:p-6">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#529F93] shadow-sm">
+              <UserRoundPlus size={22} />
+            </div>
+
+            <div className="mt-3 flex-1 sm:mt-0">
+              <h3 className="text-sm font-bold text-[#35485E]">
+                Ingin mendaftarkan anak?
+              </h3>
+
+              <p className="mt-1 text-xs leading-6 text-gray-500">
+                Setelah login atau membuat akun, Anda akan masuk ke Dashboard
+                User. Pilih tombol Daftarkan Anak untuk menuju Pengaturan Akun
+                dan mengaktifkan mode orang tua sebelum melanjutkan pendaftaran.
+              </p>
+            </div>
+
+            <Link
+              to="/auth/register"
+              className="mt-4 inline-flex shrink-0 items-center gap-2 text-xs font-bold text-[#529F93] hover:text-[#35485E] sm:mt-0"
+            >
+              Mulai dari akun
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* ====================================== */}
       {/* STATISTICS */}
       {/* ====================================== */}
 
-      <section className="relative z-10 mx-auto -mt-1 max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+      <section className="relative z-10 mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xl shadow-[#35485E]/5 sm:rounded-3xl sm:p-8">
           <div className="mb-6 text-center sm:mb-7">
             <p className="text-[10px] font-bold tracking-[0.2em] text-[#529F93] sm:text-xs">
@@ -291,7 +433,7 @@ export default function Home() {
               return (
                 <div
                   key={item.key}
-                  className="w-[calc(50%-12px)] text-center sm:w-[calc(33.333%-27px)] lg:w-[calc(16.666%-34px)]"
+                  className="w-[calc(50%-12px)] text-center sm:w-[calc(33.333%-27px)]"
                 >
                   <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF5F3] text-[#529F93] sm:h-12 sm:w-12 sm:rounded-2xl">
                     <Icon size={21} strokeWidth={1.8} />
@@ -536,7 +678,7 @@ export default function Home() {
       </section>
 
       {/* ====================================== */}
-      {/* PROGRAM CTA */}
+      {/* FINAL CTA */}
       {/* ====================================== */}
 
       <section className="mx-auto max-w-7xl px-4 pb-14 sm:px-6 sm:pb-20 lg:px-8">
@@ -546,16 +688,16 @@ export default function Home() {
 
           <div className="relative max-w-2xl">
             <p className="text-[10px] font-bold tracking-[0.2em] text-[#9BD2CA] sm:text-xs">
-              MULAI PERJALANAN BELAJAR
+              MULAI BERSAMA ILYON
             </p>
 
             <h2 className="mt-3 text-2xl font-extrabold leading-tight sm:mt-4 sm:text-4xl">
-              Temukan Program yang Sesuai dengan Kebutuhan Belajar.
+              Setiap Perjalanan Dimulai dari Satu Langkah.
             </h2>
 
             <p className="mt-4 text-xs leading-7 text-white/75 sm:mt-5 sm:text-base">
-              Jelajahi berbagai pilihan program dan layanan pembelajaran yang
-              tersedia di Ilyon Academy.
+              Temukan program belajar, mulai pendaftaran anak, atau bergabung
+              menjadi bagian dari tim Ilyon Academy.
             </p>
 
             <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row">
@@ -563,7 +705,7 @@ export default function Home() {
                 to="/programs"
                 className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#70B8AE] px-6 py-3.5 text-sm font-bold text-[#26394D] transition hover:bg-[#8BCBC2] sm:w-auto"
               >
-                Lihat Program Belajar
+                Jelajahi Program
                 <ArrowRight size={17} />
               </Link>
 
@@ -575,37 +717,6 @@ export default function Home() {
               </Link>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* ====================================== */}
-      {/* RECRUITMENT CTA */}
-      {/* ====================================== */}
-
-      <section className="border-t border-gray-100 bg-white py-11 sm:py-14">
-        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <div>
-            <p className="text-[10px] font-bold tracking-[0.2em] text-[#529F93] sm:text-xs">
-              BERGABUNG BERSAMA KAMI
-            </p>
-
-            <h2 className="mt-3 text-xl font-extrabold text-[#35485E] sm:text-2xl">
-              Tumbuh dan Berkembang Bersama Ilyon Academy
-            </h2>
-
-            <p className="mt-2 text-xs leading-7 text-gray-500 sm:text-sm">
-              Lihat kesempatan untuk berkontribusi sebagai bagian dari tim Ilyon
-              Academy.
-            </p>
-          </div>
-
-          <Link
-            to="/recruitment"
-            className="inline-flex min-h-12 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-[#529F93] px-6 py-3.5 text-sm font-bold text-[#529F93] transition hover:bg-[#EAF5F3] sm:w-auto"
-          >
-            Lihat Kesempatan Karier
-            <ArrowRight size={17} />
-          </Link>
         </div>
       </section>
     </div>

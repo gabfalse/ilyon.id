@@ -8,6 +8,9 @@ import TutorStudents from "../Pages/Tutor/TutorStudents";
 import StudentDetail from "../Pages/Tutor/StudentDetail";
 import TutorLearningReport from "../Pages/Tutor/TutorLearningReport";
 import TutorDailyAttendance from "../Pages/Tutor/TutorDailyAttendance";
+import TutorProfile from "../Pages/Tutor/TutorProfile";
+
+import ReaderSop from "../Pages/Shared/SOP/ReaderSop";
 
 export default function TutorRoutes() {
   return (
@@ -26,7 +29,9 @@ export default function TutorRoutes() {
 
           <Route path="kehadiran-harian" element={<TutorDailyAttendance />} />
 
-          <Route path="profil" element={<div>Profil Saya</div>} />
+          <Route path="sop" element={<ReaderSop />} />
+
+          <Route path="profil" element={<TutorProfile />} />
         </Route>
       </Route>
 

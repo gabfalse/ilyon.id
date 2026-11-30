@@ -111,7 +111,7 @@ export default function Contact() {
                   rel="noopener noreferrer"
                   className="mt-7 inline-flex w-full items-center justify-center rounded-xl bg-[#529F93] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#438B80]"
                 >
-                  {contact.action} →
+                  {contact.action}
                 </a>
               </article>
             ))}
@@ -135,7 +135,7 @@ export default function Contact() {
             to="/programs"
             className="mt-7 inline-flex items-center justify-center rounded-xl bg-[#529F93] px-7 py-3 text-sm font-bold text-white transition hover:bg-[#438B80]"
           >
-            Jelajahi Program →
+            Jelajahi Program
           </Link>
         </div>
       </section>

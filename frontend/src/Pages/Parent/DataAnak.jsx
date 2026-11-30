@@ -141,14 +141,15 @@ export default function DataAnak() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-[#35485E]">Data Anak</h1>
+
           <p className="mt-1 text-sm text-gray-500">
-            Kelola anak yang terhubung dengan akun Parent.
+            Kelola data anak yang terhubung dengan akun Anda.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => navigate("/parent/pendaftaran-anak")}
+          onClick={() => navigate("/user/pendaftaran-anak")}
           className="rounded-xl bg-[#70B8AE] px-5 py-3 font-bold text-white hover:bg-[#5CA69B]"
         >
           + Daftarkan Anak
@@ -257,6 +258,19 @@ export default function DataAnak() {
                     ✓ Akses perkembangan belajar tersedia
                   </div>
                 )}
+
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/user/data-anak/${child.id}/edit`)}
+                    className="flex-1 rounded-xl bg-[#70B8AE] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#5CA69B]"
+                  >
+                    <span className="inline-flex items-center justify-center gap-2">
+                      <span>✎</span>
+                      Edit Data Anak
+                    </span>
+                  </button>
+                </div>
               </div>
             ))}
           </div>

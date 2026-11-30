@@ -101,9 +101,7 @@ export default function Register() {
           Mulai perjalanan belajar bersama kami
         </p>
 
-        <h2 className="text-xl font-bold text-[#35485E] mt-6">
-          Daftar Akun Orang Tua
-        </h2>
+        <h2 className="text-xl font-bold text-[#35485E] mt-6">Daftar Akun</h2>
       </div>
 
       {error && (

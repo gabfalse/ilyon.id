@@ -15,7 +15,11 @@ const TUTOR_MENU = [
     path: "/tutor/kehadiran-harian",
     icon: "▦",
   },
-
+  // {
+  //   label: "Dokumen SOP",
+  //   path: "/tutor/sop",
+  //   icon: "▤",
+  // },
   { label: "Profil Saya", path: "/tutor/profil", icon: "⚙" },
 ];
 

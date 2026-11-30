@@ -5,7 +5,6 @@ import AuthRoutes from "./AuthRoutes";
 import AdminRoutes from "./AdminRoutes";
 import BranchRoutes from "./BranchRoutes";
 import TutorRoutes from "./TutorRoutes";
-import ParentRoutes from "./ParentRoutes";
 import UserRoutes from "./UserRoutes";
 
 import Unauthorized from "../Pages/Unauthorized";
@@ -37,13 +36,7 @@ function RouteList() {
       element: <TutorRoutes />,
     },
 
-    // Halaman khusus Orang Tua
-    {
-      path: "/parent/*",
-      element: <ParentRoutes />,
-    },
-
-    // Halaman khusus User
+    // Seluruh layanan akun USER
     {
       path: "/user/*",
       element: <UserRoutes />,
@@ -55,7 +48,7 @@ function RouteList() {
       element: <Unauthorized />,
     },
 
-    // Halaman publik (diletakkan setelah route khusus)
+    // Halaman publik
     {
       path: "/*",
       element: <PublicRoutes />,

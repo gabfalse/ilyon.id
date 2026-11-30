@@ -68,3 +68,15 @@ export async function rejectParentStudentClaim(claimId, reviewNotes) {
     body: JSON.stringify({ reviewNotes }),
   });
 }
+
+// ==========================================
+// PARENT: RIWAYAT KEHADIRAN ANAK
+// ==========================================
+
+export async function getMyParentStudentAttendance(studentId) {
+  const query = new URLSearchParams({
+    studentId,
+  });
+
+  return apiRequest(`/api/parents/me/student-attendance?${query.toString()}`);
+}

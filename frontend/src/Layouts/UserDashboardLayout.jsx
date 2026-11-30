@@ -9,19 +9,24 @@ const USER_MENU = [
     icon: "⌂",
   },
   {
-    label: "Tentang Ilyon",
-    path: "/about",
-    icon: "◇",
-  },
-  {
     label: "Program Belajar",
     path: "/programs",
     icon: "▤",
   },
   {
-    label: "Pendaftaran Siswa",
-    path: "/user/pengaturan-akun",
+    label: "Data Anak",
+    path: "/user/data-anak",
     icon: "♙",
+  },
+  {
+    label: "Pendaftaran Anak",
+    path: "/user/pendaftaran-anak",
+    icon: "＋",
+  },
+  {
+    label: "Riwayat Kehadiran",
+    path: "/user/kehadiran",
+    icon: "✓",
   },
   {
     label: "Rekrutmen",
@@ -29,20 +34,15 @@ const USER_MENU = [
     icon: "♧",
   },
   {
+    label: "Status Pengajuan",
+    path: "/recruitment/tracking",
+    icon: "▥",
+  },
+  {
     label: "Pengaturan Akun",
     path: "/user/pengaturan-akun",
     icon: "⚙",
   },
-  // {
-  //   label: "Status Pengajuan",
-  //   path: "/recruitment/tracking",
-  //   icon: "▥",
-  // },
-  // {
-  //   label: "Profil Saya",
-  //   path: "/user/profile",
-  //   icon: "◎",
-  // },
 ];
 
 export default function UserDashboardLayout() {

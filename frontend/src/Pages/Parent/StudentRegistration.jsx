@@ -273,7 +273,7 @@ export default function StudentRegistration() {
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => navigate("/parent/data-anak")}
+          onClick={() => navigate("/user/data-anak")}
           className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50"
         >
           ← Kembali
@@ -285,7 +285,7 @@ export default function StudentRegistration() {
           </h1>
 
           <p className="mt-1 text-sm text-gray-500">
-            Ajukan penambahan atau penghubungan siswa ke akun Parent.
+            Ajukan penambahan atau penghubungan siswa ke akun Anda.
           </p>
         </div>
       </div>

@@ -6,6 +6,7 @@ import DashboardLayout from "../Layouts/DashboardLayout";
 import BranchAdminDashboard from "../Pages/BranchAdmin/Dashboard";
 import SubjectPage from "../Pages/Admin/Subjects/SubjectPage";
 import ParentStudentClaimsPage from "../Pages/Admin/Parents/ParentStudentClaimsPage";
+import StudentProfileChangeRequestsPage from "../Pages/Admin/Students/StudentProfileChangeRequestsPage";
 
 export default function BranchRoutes() {
   return (
@@ -19,6 +20,11 @@ export default function BranchRoutes() {
           <Route
             path="parent-student-claims"
             element={<ParentStudentClaimsPage />}
+          />
+
+          <Route
+            path="student-profile-change-requests"
+            element={<StudentProfileChangeRequestsPage />}
           />
 
           <Route path="subjects" element={<SubjectPage />} />

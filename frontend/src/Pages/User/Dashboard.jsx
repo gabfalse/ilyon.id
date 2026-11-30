@@ -1,32 +1,52 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  UserRoundPlus,
+  BookOpen,
+  BriefcaseBusiness,
+  RefreshCw,
+  GraduationCap,
+  Users,
+  Sparkles,
+  Building2,
+  ClipboardList,
+  CircleCheck,
+  Info,
+} from "lucide-react";
+
 import { useAuth } from "../../Contexts/AuthContext";
 import DashboardPublicService from "../../Services/DashboardPublicService";
+
+// ==========================================
+// QUICK LINKS
+// ==========================================
 
 const QUICK_LINKS = [
   {
     title: "Program Belajar",
-    description: "Kenali berbagai program pembelajaran Ilyon Academy.",
+    description:
+      "Kenali berbagai program pembelajaran dan pilihan layanan belajar di Ilyon Academy.",
     path: "/programs",
-    icon: "▤",
-  },
-  {
-    title: "Pendaftaran Siswa",
-    description: "Pelajari informasi dan proses pendaftaran siswa.",
-    path: "/user/pengaturan-akun",
-    icon: "♙",
+    icon: BookOpen,
+    iconColor: "text-[#529F93]",
+    iconBg: "bg-[#EAF5F3]",
+    label: "Jelajahi program",
   },
   {
     title: "Bergabung Bersama Ilyon",
     description:
-      "Temukan kesempatan berkarier sebagai tutor maupun staff di Ilyon Academy.",
+      "Temukan kesempatan berkarier dan berkembang bersama tim Ilyon Academy.",
     path: "/recruitment",
-    icon: "◎",
+    icon: BriefcaseBusiness,
+    iconColor: "text-[#C18A2C]",
+    iconBg: "bg-[#FFF5DF]",
+    label: "Lihat kesempatan",
   },
 ];
 
 // ==========================================
-// STATISTIC CARDS
+// STATISTIC CONFIG
 // ==========================================
 
 const STATISTIC_CONFIG = [
@@ -34,51 +54,26 @@ const STATISTIC_CONFIG = [
     key: "students",
     title: "Siswa",
     description: "Siswa terdaftar",
-    icon: "♙",
-    color: "bg-blue-50 text-blue-600",
+    icon: Users,
+    iconColor: "text-blue-600",
+    iconBg: "bg-blue-50",
   },
-  // {
-  //   key: "branches",
-  //   title: "Cabang & Unit",
-  //   description: "Termasuk kantor pusat",
-  //   icon: "⌂",
-  //   color: "bg-emerald-50 text-emerald-600",
-  // },
-  // {
-  //   key: "tutors",
-  //   title: "Tutor",
-  //   description: "Tenaga pengajar",
-  //   icon: "♧",
-  //   color: "bg-violet-50 text-violet-600",
-  // },
-  // {
-  //   key: "staff",
-  //   title: "Staff",
-  //   description: "Tim operasional",
-  //   icon: "◎",
-  //   color: "bg-orange-50 text-orange-600",
-  // },
   {
     key: "programs",
     title: "Program",
     description: "Kategori pembelajaran",
-    icon: "▤",
-    color: "bg-cyan-50 text-cyan-600",
+    icon: GraduationCap,
+    iconColor: "text-cyan-600",
+    iconBg: "bg-cyan-50",
   },
   {
     key: "offerings",
     title: "Program Offering",
     description: "Pilihan layanan belajar",
-    icon: "▣",
-    color: "bg-pink-50 text-pink-600",
+    icon: ClipboardList,
+    iconColor: "text-pink-600",
+    iconBg: "bg-pink-50",
   },
-  // {
-  //   key: "classes",
-  //   title: "Kelas",
-  //   description: "Kelas pembelajaran",
-  //   icon: "▦",
-  //   color: "bg-amber-50 text-amber-600",
-  // },
 ];
 
 // ==========================================
@@ -133,29 +128,61 @@ export default function UserDashboard() {
   return (
     <div className="space-y-8">
       {/* ====================================== */}
-      {/* WELCOME BANNER */}
+      {/* WELCOME BANNER + PRIMARY ACTIONS */}
       {/* ====================================== */}
 
-      <section className="overflow-hidden rounded-3xl bg-gradient-to-r from-[#529F93] to-[#70B8AE] p-6 text-white sm:p-8">
-        <p className="text-sm font-medium text-white/80">
-          PORTAL PENGGUNA ILYON ACADEMY
-        </p>
+      <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#438F83] via-[#529F93] to-[#80C2B7] p-6 text-white shadow-sm sm:p-8 lg:p-10">
+        <div className="relative z-10 max-w-2xl">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3 py-1.5 text-xs font-bold tracking-wide text-white/90">
+            <Sparkles size={14} />
+            PORTAL PENGGUNA ILYON ACADEMY
+          </div>
 
-        <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">
-          Selamat datang, {userName}!
-        </h1>
+          <h1 className="mt-5 text-2xl font-extrabold leading-tight sm:text-3xl lg:text-4xl">
+            Selamat datang, {userName}!
+          </h1>
 
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-white/90 sm:text-base">
-          Kenali Ilyon Academy, temukan program pembelajaran, dan akses berbagai
-          informasi pendaftaran serta kesempatan bergabung bersama kami.
-        </p>
+          <p className="mt-4 max-w-xl text-sm leading-7 text-white/90 sm:text-base">
+            Temukan program pembelajaran, kenali layanan kami, dan mulailah
+            perjalanan pendidikan bersama Ilyon Academy.
+          </p>
 
-        <Link
-          to="/about"
-          className="mt-6 inline-flex rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#529F93] transition hover:bg-[#F1F8F7]"
-        >
-          Mengenal Ilyon Academy
-        </Link>
+          {/* ACTION BUTTONS */}
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            {/* PRIMARY CTA */}
+            <Link
+              to="/user/pendaftaran-anak"
+              className="group inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-extrabold text-[#438F83] shadow-lg transition duration-200 hover:-translate-y-0.5 hover:bg-[#F1F8F7] hover:shadow-xl focus:outline-none focus:ring-4 focus:ring-white/30"
+            >
+              <UserRoundPlus size={19} />
+              Daftarkan Anak
+              <ArrowRight
+                size={17}
+                className="transition-transform group-hover:translate-x-1"
+              />
+            </Link>
+
+            {/* SECONDARY CTA */}
+            <Link
+              to="/about"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/40 bg-white/10 px-5 py-3.5 text-sm font-bold text-white transition duration-200 hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20"
+            >
+              <Building2 size={18} />
+              Mengenal Ilyon Academy
+            </Link>
+          </div>
+
+          {/* TUTUP CONTAINER KONTEN */}
+        </div>
+
+        {/* DECORATION */}
+        <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full border-[42px] border-white/10" />
+
+        <div className="pointer-events-none absolute -bottom-28 right-24 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+
+        <div className="pointer-events-none absolute right-12 top-12 hidden opacity-20 lg:block">
+          <GraduationCap size={150} strokeWidth={1} />
+        </div>
       </section>
 
       {/* ====================================== */}
@@ -163,13 +190,19 @@ export default function UserDashboard() {
       {/* ====================================== */}
 
       <section>
-        <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="text-xl font-bold text-[#35485E]">
-              Ilyon Academy dalam Angka
-            </h2>
+            <div className="flex items-center gap-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF5F3] text-[#529F93]">
+                <Building2 size={19} />
+              </div>
 
-            <p className="mt-1 text-sm text-gray-500">
+              <h2 className="text-xl font-bold text-[#35485E]">
+                Ilyon Academy dalam Angka
+              </h2>
+            </div>
+
+            <p className="mt-2 text-sm text-gray-500">
               Gambaran umum perkembangan dan layanan Ilyon Academy.
             </p>
           </div>
@@ -178,9 +211,9 @@ export default function UserDashboard() {
             type="button"
             onClick={loadStatistics}
             disabled={loading}
-            className="inline-flex w-fit items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-600 transition hover:border-[#70B8AE] hover:text-[#529F93] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex w-fit items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 transition hover:border-[#70B8AE] hover:text-[#529F93] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span className={loading ? "animate-spin" : ""}>↻</span>
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
             Perbarui data
           </button>
         </div>
@@ -188,15 +221,18 @@ export default function UserDashboard() {
         {/* LOADING */}
 
         {loading && !statistics && (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             {STATISTIC_CONFIG.map((item) => (
               <div
                 key={item.key}
                 className="animate-pulse rounded-2xl border border-gray-100 bg-white p-5"
               >
-                <div className="h-10 w-10 rounded-xl bg-gray-100" />
+                <div className="h-11 w-11 rounded-xl bg-gray-100" />
+
                 <div className="mt-5 h-3 w-20 rounded bg-gray-100" />
+
                 <div className="mt-3 h-7 w-16 rounded bg-gray-100" />
+
                 <div className="mt-3 h-3 w-24 rounded bg-gray-100" />
               </div>
             ))}
@@ -234,26 +270,27 @@ export default function UserDashboard() {
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               {STATISTIC_CONFIG.map((item) => {
                 const data = statistics[item.key] || {};
+                const Icon = item.icon;
 
                 return (
                   <div
                     key={item.key}
-                    className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                    className="group rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-[#DCECE8] hover:shadow-md sm:p-6"
                   >
                     <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-xl text-xl ${item.color}`}
+                      className={`flex h-12 w-12 items-center justify-center rounded-xl ${item.iconBg} ${item.iconColor}`}
                     >
-                      {item.icon}
+                      <Icon size={23} strokeWidth={1.8} />
                     </div>
 
-                    <p className="mt-4 text-sm font-medium text-gray-500">
+                    <p className="mt-5 text-sm font-semibold text-gray-500">
                       {item.title}
                     </p>
 
-                    <p className="mt-1 text-3xl font-extrabold text-[#35485E]">
+                    <p className="mt-1 text-3xl font-extrabold tracking-tight text-[#35485E]">
                       {formatNumber(data.total)}
                     </p>
 
@@ -261,7 +298,9 @@ export default function UserDashboard() {
                       {item.description}
                     </p>
 
-                    <div className="mt-4 border-t border-gray-100 pt-3">
+                    <div className="mt-4 flex items-center gap-2 border-t border-gray-100 pt-3">
+                      <CircleCheck size={15} className="text-[#529F93]" />
+
                       <p className="text-xs text-gray-500">
                         Aktif:{" "}
                         <span className="font-bold text-[#529F93]">
@@ -289,38 +328,55 @@ export default function UserDashboard() {
       <section>
         <div className="mb-5">
           <h2 className="text-xl font-bold text-[#35485E]">
-            Jelajahi Layanan Ilyon
+            Jelajahi Layanan Lainnya
           </h2>
 
           <p className="mt-1 text-sm text-gray-500">
-            Pilih layanan yang ingin kamu ketahui.
+            Temukan informasi program belajar dan kesempatan bergabung bersama
+            Ilyon Academy.
           </p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {QUICK_LINKS.map((item) => (
-            <Link
-              key={item.path}
-              to={item.path}
-              className="group rounded-2xl border border-gray-100 bg-white p-5 transition hover:-translate-y-1 hover:border-[#70B8AE] hover:shadow-md"
-            >
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF5F3] text-xl text-[#529F93]">
-                {item.icon}
-              </div>
+          {QUICK_LINKS.map((item) => {
+            const Icon = item.icon;
 
-              <h3 className="mt-4 font-bold text-[#35485E] group-hover:text-[#529F93]">
-                {item.title}
-              </h3>
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                className="group rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-[#70B8AE] hover:shadow-lg sm:p-6"
+              >
+                <div className="flex items-start justify-between">
+                  <div
+                    className={`flex h-12 w-12 items-center justify-center rounded-xl ${item.iconBg} ${item.iconColor}`}
+                  >
+                    <Icon size={23} strokeWidth={1.8} />
+                  </div>
 
-              <p className="mt-2 text-sm leading-6 text-gray-500">
-                {item.description}
-              </p>
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-50 text-gray-400 transition group-hover:bg-[#EAF5F3] group-hover:text-[#529F93]">
+                    <ArrowRight
+                      size={17}
+                      className="transition-transform group-hover:translate-x-0.5"
+                    />
+                  </div>
+                </div>
 
-              <p className="mt-4 text-sm font-semibold text-[#529F93]">
-                Pelajari lebih lanjut
-              </p>
-            </Link>
-          ))}
+                <h3 className="mt-5 font-bold text-[#35485E] transition group-hover:text-[#529F93]">
+                  {item.title}
+                </h3>
+
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  {item.description}
+                </p>
+
+                <p className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#529F93]">
+                  {item.label}
+                  <ArrowRight size={15} />
+                </p>
+              </Link>
+            );
+          })}
         </div>
       </section>
 
@@ -328,16 +384,24 @@ export default function UserDashboard() {
       {/* INFORMATION */}
       {/* ====================================== */}
 
-      <section className="rounded-2xl border border-[#F1E7D2] bg-[#FFF9EC] p-5 sm:p-6">
-        <h2 className="font-bold text-[#35485E]">
-          Satu akun untuk berbagai kebutuhan
-        </h2>
+      <section className="rounded-2xl border border-[#F1E7D2] bg-gradient-to-br from-[#FFF9EC] to-white p-5 sm:p-6">
+        <div className="flex items-start gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF0CF] text-[#B78325]">
+            <Info size={21} />
+          </div>
 
-        <p className="mt-2 text-sm leading-6 text-gray-600">
-          Gunakan portal ini untuk mengenal layanan Ilyon, mendapatkan informasi
-          pendaftaran siswa, serta menemukan kesempatan bergabung bersama tim
-          Ilyon Academy sebagai tutor maupun staff.
-        </p>
+          <div>
+            <h2 className="font-bold text-[#35485E]">
+              Satu akun untuk berbagai kebutuhan
+            </h2>
+
+            <p className="mt-2 text-sm leading-7 text-gray-600">
+              Gunakan portal ini untuk mengenal layanan Ilyon, mendapatkan
+              informasi pendaftaran siswa, serta menemukan kesempatan bergabung
+              bersama tim Ilyon Academy sebagai tutor maupun staff.
+            </p>
+          </div>
+        </div>
       </section>
     </div>
   );
