@@ -330,7 +330,7 @@ export async function createParentStudentClaim(userId, data) {
         WHERE ubr.user_id = $1
           AND ubr.is_active = TRUE
           AND ubr.branch_id IS NULL
-          AND r.role_code = 'parent'
+          AND r.role_code = 'user'
         LIMIT 1
         FOR UPDATE OF ubr
       `,
@@ -338,7 +338,9 @@ export async function createParentStudentClaim(userId, data) {
     );
 
     if (roleResult.rowCount === 0) {
-      const error = new Error("Akun belum memiliki role Parent yang aktif.");
+      const error = new Error(
+        "Akun pengguna belum memiliki akses untuk mengajukan data anak.",
+      );
       error.statusCode = 403;
       throw error;
     }
@@ -649,15 +651,14 @@ export async function approveParentStudentClaim(claimId, rawAccess = {}) {
     await client.query(
       `
         INSERT INTO student_parents (
-          student_id,
-          user_id,
-          parent_id,
-          relationship_label
-        )
-        VALUES ($1, $2, NULL, $3)
-
-        ON CONFLICT (student_id, user_id)
-        DO NOTHING
+  student_id,
+  user_id,
+  parent_id,
+  relationship_label
+)
+VALUES ($1, $2, NULL, $3)
+ON CONFLICT (student_id, user_id)
+DO NOTHING
       `,
       [student.id, claim.user_id, claim.relationship_label],
     );
@@ -908,4 +909,158 @@ export async function rejectParentStudentClaim(
   } finally {
     client.release();
   }
+}
+
+// ==========================================
+// GET PARENT STUDENT ATTENDANCE
+// ==========================================
+
+export async function getParentStudentAttendanceByUserId(userId, studentId) {
+  // --------------------------------------
+  // 1. VALIDATE PARENT-CHILD RELATIONSHIP
+  // --------------------------------------
+
+  const studentResult = await pool.query(
+    `
+      SELECT
+        s.id AS "studentId",
+        s.student_code AS "studentCode",
+        s.full_name AS "studentName",
+        s.status AS "studentStatus",
+        b.branch_name AS "branchName"
+
+      FROM student_parents sp
+
+      JOIN students s
+        ON s.id = sp.student_id
+
+      LEFT JOIN branches b
+        ON b.id = s.primary_branch_id
+
+      WHERE sp.user_id = $1
+        AND sp.student_id = $2
+        AND s.deleted_at IS NULL
+
+      LIMIT 1
+    `,
+    [userId, studentId],
+  );
+
+  if (studentResult.rows.length === 0) {
+    throw new Error(
+      "Data anak tidak ditemukan atau tidak terhubung dengan akun Anda.",
+    );
+  }
+
+  const student = studentResult.rows[0];
+
+  // --------------------------------------
+  // 2. GET ATTENDANCE HISTORY
+  // --------------------------------------
+
+  const attendanceResult = await pool.query(
+    `
+      SELECT
+        sa.id AS "attendanceId",
+
+        ats.id AS "sessionId",
+        ats.session_date AS "sessionDate",
+        ats.session_type AS "sessionType",
+        ats.start_time AS "startTime",
+        ats.end_time AS "endTime",
+        ats.status AS "sessionStatus",
+        ats.notes AS "sessionNotes",
+
+        b.branch_name AS "branchName",
+
+        sa.status AS "attendanceStatus",
+        sa.note AS "attendanceNote",
+        sa.check_in_at AS "checkInAt",
+        sa.check_out_at AS "checkOutAt",
+        sa.created_at AS "recordedAt",
+
+        lr.id AS "learningRecordId",
+        lr.subject_id AS "subjectId",
+        sub.subject_name AS "subjectName",
+        lr.material_id AS "materialId",
+        cm.material_title AS "materialTitle",
+        lr.topic,
+        lr.activity_notes AS "activityNotes",
+        lr.strengths,
+        lr.difficulties,
+        lr.follow_up AS "followUp",
+        lr.score,
+        lr.max_score AS "maxScore"
+
+      FROM student_attendance sa
+
+      JOIN attendance_sessions ats
+        ON ats.id = sa.session_id
+
+      LEFT JOIN branches b
+        ON b.id = ats.branch_id
+
+      LEFT JOIN LATERAL (
+        SELECT *
+        FROM learning_records
+        WHERE session_id = ats.id
+          AND student_id = sa.student_id
+        ORDER BY created_at DESC
+        LIMIT 1
+      ) lr ON TRUE
+
+      LEFT JOIN subjects sub
+        ON sub.id = lr.subject_id
+
+      LEFT JOIN curriculum_materials cm
+        ON cm.id = lr.material_id
+
+      WHERE sa.student_id = $1
+
+      ORDER BY
+        ats.session_date DESC,
+        ats.start_time DESC NULLS LAST,
+        sa.created_at DESC
+    `,
+    [studentId],
+  );
+
+  const records = attendanceResult.rows;
+
+  // --------------------------------------
+  // 3. CALCULATE ATTENDANCE SUMMARY
+  // --------------------------------------
+
+  const summary = {
+    totalSessions: records.length,
+    present: 0,
+    late: 0,
+    sick: 0,
+    permission: 0,
+    absent: 0,
+    attendancePercentage: 0,
+  };
+
+  for (const record of records) {
+    if (
+      Object.prototype.hasOwnProperty.call(summary, record.attendanceStatus)
+    ) {
+      summary[record.attendanceStatus] += 1;
+    }
+  }
+
+  if (summary.totalSessions > 0) {
+    summary.attendancePercentage = Number(
+      (
+        ((summary.present + summary.late) / summary.totalSessions) *
+        100
+      ).toFixed(2),
+    );
+  }
+
+  return {
+    student,
+    summary,
+    records,
+  };
 }

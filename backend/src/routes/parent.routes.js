@@ -9,6 +9,7 @@ import {
   rejectStudentClaim,
   getMyParentStudentClaims,
   listParentStudentClaims,
+  getMyParentStudentAttendance,
 } from "../controllers/parent.controller.js";
 
 import { resolveActiveBranch } from "../middlewares/activeBranch.middleware.js";
@@ -85,38 +86,44 @@ const claimIdSchema = z.object({
 router.use(authenticate);
 
 // ==========================================
-// PARENT: DASHBOARD
+// USER: DASHBOARD
 // ==========================================
 
-router.get("/me/dashboard", requireRole("parent"), getMyParentDashboard);
+router.get("/me/dashboard", requireRole("user"), getMyParentDashboard);
 
 // ==========================================
-// PARENT: DAFTAR PENGAJUAN ANAK
+// USER: RIWAYAT KEHADIRAN ANAK
 // ==========================================
 
 router.get(
-  "/me/student-claims",
-  requireRole("parent"),
-  getMyParentStudentClaims,
+  "/me/student-attendance",
+  requireRole("user"),
+  getMyParentStudentAttendance,
 );
 
 // ==========================================
-// PARENT: MENCARI SISWA TERDAFTAR
+// USER: DAFTAR PENGAJUAN ANAK
+// ==========================================
+
+router.get("/me/student-claims", requireRole("user"), getMyParentStudentClaims);
+
+// ==========================================
+// USER: MENCARI SISWA TERDAFTAR
 // ==========================================
 
 router.get(
   "/me/available-students",
-  requireRole("parent"),
+  requireRole("user"),
   searchStudentsForParentController,
 );
 
 // ==========================================
-// PARENT: MENGAJUKAN KLAIM SISWA
+// USER: MENGAJUKAN KLAIM SISWA
 // ==========================================
 
 router.post(
   "/me/student-claims",
-  requireRole("parent"),
+  requireRole("user"),
   verifyOrigin,
   verifyCsrfToken,
   validate(createParentStudentClaimSchema),

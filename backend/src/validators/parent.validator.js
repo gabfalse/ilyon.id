@@ -158,3 +158,145 @@ export const rejectParentStudentClaimSchema = z.object({
     .nullish()
     .transform((value) => value || null),
 });
+
+// ==========================================
+// STUDENT PROFILE CHANGE REQUEST VALIDATOR
+// ==========================================
+
+const studentProfileChangeFields = {
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Nama siswa minimal 2 karakter.")
+    .max(180, "Nama siswa maksimal 180 karakter.")
+    .optional(),
+
+  nickname: z
+    .string()
+    .trim()
+    .max(100, "Nama panggilan maksimal 100 karakter.")
+    .nullable()
+    .optional(),
+
+  gender: z
+    .enum(["male", "female", "other", "unspecified"], {
+      error: "Jenis kelamin tidak valid.",
+    })
+    .nullable()
+    .optional(),
+
+  birthDate: z.iso.date("Tanggal lahir tidak valid.").nullable().optional(),
+
+  schoolName: z
+    .string()
+    .trim()
+    .max(180, "Nama sekolah maksimal 180 karakter.")
+    .nullable()
+    .optional(),
+
+  schoolGrade: z
+    .string()
+    .trim()
+    .max(80, "Kelas sekolah maksimal 80 karakter.")
+    .nullable()
+    .optional(),
+
+  schoolDismissalTime: z
+    .string()
+    .regex(
+      /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/,
+      "Format jam pulang sekolah tidak valid.",
+    )
+    .nullable()
+    .optional(),
+
+  address: z
+    .string()
+    .trim()
+    .max(2000, "Alamat maksimal 2000 karakter.")
+    .nullable()
+    .optional(),
+
+  city: z
+    .string()
+    .trim()
+    .max(100, "Kota maksimal 100 karakter.")
+    .nullable()
+    .optional(),
+
+  province: z
+    .string()
+    .trim()
+    .max(100, "Provinsi maksimal 100 karakter.")
+    .nullable()
+    .optional(),
+
+  studentPhone: z
+    .string()
+    .trim()
+    .max(40, "Nomor telepon siswa maksimal 40 karakter.")
+    .nullable()
+    .optional(),
+
+  parentPhone: z
+    .string()
+    .trim()
+    .max(40, "Nomor telepon orang tua maksimal 40 karakter.")
+    .nullable()
+    .optional(),
+};
+
+// ==========================================
+// FRONTEND FIELD TO DATABASE FIELD MAPPING
+// ==========================================
+
+const studentProfileFieldMapping = {
+  fullName: "full_name",
+  nickname: "nickname",
+  gender: "gender",
+  birthDate: "birth_date",
+  schoolName: "school_name",
+  schoolGrade: "school_grade",
+  schoolDismissalTime: "school_dismissal_time",
+  address: "address",
+  city: "city",
+  province: "province",
+  studentPhone: "student_phone",
+  parentPhone: "parent_phone",
+};
+
+// ==========================================
+// CREATE STUDENT PROFILE CHANGE REQUEST
+// ==========================================
+
+export const createStudentProfileChangeRequestSchema = z
+  .object(studentProfileChangeFields)
+  .strict()
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    message: "Minimal satu data siswa harus diajukan untuk perubahan.",
+  })
+  .transform((data) => {
+    const requestedData = {};
+
+    for (const [frontendField, databaseField] of Object.entries(
+      studentProfileFieldMapping,
+    )) {
+      if (data[frontendField] !== undefined) {
+        requestedData[databaseField] = data[frontendField];
+      }
+    }
+
+    return requestedData;
+  });
+
+// ==========================================
+// REJECT STUDENT PROFILE CHANGE REQUEST
+// ==========================================
+
+export const rejectStudentProfileChangeRequestSchema = z.object({
+  reviewNotes: z
+    .string()
+    .trim()
+    .min(1, "Alasan penolakan wajib diisi.")
+    .max(1000, "Catatan penolakan maksimal 1000 karakter."),
+});

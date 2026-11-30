@@ -21,7 +21,9 @@ export function requireRole(...allowedRoles) {
 
       // Ambil kode role dari session pengguna
       const userRoles = Array.isArray(req.user.roles)
-        ? req.user.roles.map((role) => role.roleCode)
+        ? req.user.roles
+            .map((role) => (typeof role === "string" ? role : role?.roleCode))
+            .filter(Boolean)
         : [];
 
       // Periksa apakah pengguna memiliki salah satu role

@@ -8,6 +8,7 @@ import {
   getAllParentStudentClaims,
   approveParentStudentClaim,
   rejectParentStudentClaim,
+  getParentStudentAttendanceByUserId,
 } from "../services/parent.service.js";
 
 const zIsValidUuid = (value) => z.string().uuid().safeParse(value).success;
@@ -249,6 +250,46 @@ export async function rejectStudentClaim(req, res, next) {
       data: result,
     });
   } catch (error) {
+    return next(error);
+  }
+}
+
+// ==========================================
+// GET: RIWAYAT KEHADIRAN ANAK PARENT
+// ==========================================
+
+export async function getMyParentStudentAttendance(req, res, next) {
+  try {
+    const studentId = String(req.query.studentId || "").trim();
+
+    if (!zIsValidUuid(studentId)) {
+      return res.status(400).json({
+        success: false,
+        message: "ID siswa tidak valid.",
+      });
+    }
+
+    const attendance = await getParentStudentAttendanceByUserId(
+      req.user.id,
+      studentId,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Riwayat kehadiran anak berhasil diambil.",
+      data: attendance,
+    });
+  } catch (error) {
+    if (
+      error.message ===
+      "Data anak tidak ditemukan atau tidak terhubung dengan akun Anda."
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     return next(error);
   }
 }

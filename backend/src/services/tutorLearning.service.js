@@ -52,12 +52,45 @@ export async function createMyTutorLearningSession(userId, payload) {
     students = [],
   } = payload;
 
-  if (!Array.isArray(students) || students.length === 0) {
-    throw new Error("Minimal satu siswa harus dipilih.");
+  // --------------------------------------
+  // 1. VALIDATE BASIC INPUT
+  // --------------------------------------
+
+  if (!Array.isArray(students) || students.length !== 1) {
+    throw new Error("Satu kali penyimpanan hanya boleh untuk satu siswa.");
   }
 
   if (!SESSION_TYPES.includes(sessionType)) {
     throw new Error("Jenis sesi pembelajaran tidak valid.");
+  }
+
+  // Pastikan tanggal benar-benar valid.
+  if (sessionDate) {
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+    if (!datePattern.test(sessionDate)) {
+      throw new Error("Format tanggal sesi tidak valid.");
+    }
+
+    const parsedDate = new Date(`${sessionDate}T00:00:00.000Z`);
+
+    if (
+      Number.isNaN(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== sessionDate
+    ) {
+      throw new Error("Tanggal sesi tidak valid.");
+    }
+  }
+
+  // Jenis kegiatan other wajib memiliki deskripsi.
+  if (sessionType === "other") {
+    const customTypeMatch = String(notes || "").match(
+      /Jenis kegiatan:\s*([^\n]+)/i,
+    );
+
+    if (!customTypeMatch || !customTypeMatch[1].trim()) {
+      throw new Error("Keterangan jenis kegiatan wajib diisi.");
+    }
   }
 
   const studentIds = students.map((student) => student.studentId);
@@ -69,18 +102,41 @@ export async function createMyTutorLearningSession(userId, payload) {
     throw new Error("Daftar siswa tidak valid atau mengandung duplikasi.");
   }
 
+  // Validasi setiap data siswa.
   for (const student of students) {
     if (!ATTENDANCE_STATUSES.includes(student.attendanceStatus)) {
       throw new Error("Status kehadiran siswa tidak valid.");
     }
 
-    if (
-      REPORT_REQUIRED_STATUSES.includes(student.attendanceStatus) &&
-      (!student.subjectId || !String(student.topic || "").trim())
-    ) {
-      throw new Error(
-        "Mata pelajaran dan topik wajib diisi untuk siswa yang hadir.",
-      );
+    const requiresReport = REPORT_REQUIRED_STATUSES.includes(
+      student.attendanceStatus,
+    );
+
+    if (requiresReport) {
+      if (!student.subjectId || !String(student.topic || "").trim()) {
+        throw new Error(
+          "Mata pelajaran dan topik wajib diisi untuk siswa yang hadir.",
+        );
+      }
+
+      const score = student.score ?? null;
+      const maxScore = student.maxScore ?? null;
+
+      if (score !== null && (!Number.isFinite(score) || score < 0)) {
+        throw new Error("Nilai harus berupa angka dan tidak boleh negatif.");
+      }
+
+      if (maxScore !== null && (!Number.isFinite(maxScore) || maxScore <= 0)) {
+        throw new Error("Nilai maksimal harus lebih besar dari nol.");
+      }
+
+      if (score !== null && maxScore === null) {
+        throw new Error("Nilai maksimal wajib diisi jika nilai diberikan.");
+      }
+
+      if (score !== null && maxScore !== null && score > maxScore) {
+        throw new Error("Nilai tidak boleh melebihi nilai maksimal.");
+      }
     }
   }
 
@@ -90,38 +146,49 @@ export async function createMyTutorLearningSession(userId, payload) {
     await client.query("BEGIN");
 
     // --------------------------------------
-    // 1. VALIDATE TUTOR AND STUDENT BRANCH
+    // 2. VALIDATE TUTOR AND STUDENT BRANCH
     // --------------------------------------
 
+    // Gunakan tanggal sesi untuk memeriksa periode
+    // penugasan tutor, bukan CURRENT_DATE.
     const accessResult = await client.query(
       `
         SELECT DISTINCT
           tp.id AS "tutorId",
           s.id AS "studentId",
           s.primary_branch_id AS "branchId"
+
         FROM tutor_profiles tp
-        JOIN tutor_branch_assignments tba
+
+JOIN users u
+  ON u.id = tp.user_id
+ AND u.is_active = TRUE
+
+JOIN tutor_branch_assignments tba
           ON tba.tutor_id = tp.id
-         AND tba.assigned_from <= CURRENT_DATE
+         AND tba.assigned_from <= COALESCE($3::date, CURRENT_DATE)
          AND (
            tba.assigned_until IS NULL
-           OR tba.assigned_until >= CURRENT_DATE
+           OR tba.assigned_until >= COALESCE($3::date, CURRENT_DATE)
          )
+
         JOIN students s
           ON s.primary_branch_id = tba.branch_id
+
         WHERE tp.user_id = $1
+        AND tp.employment_status = 'active'
           AND s.id = ANY($2::uuid[])
           AND s.status = 'active'
           AND s.deleted_at IS NULL
       `,
-      [userId, studentIds],
+      [userId, studentIds, sessionDate || null],
     );
 
     const accessibleStudents = accessResult.rows;
 
     if (accessibleStudents.length !== studentIds.length) {
       throw new Error(
-        "Ada siswa yang tidak aktif atau tidak termasuk cabang penugasan Anda.",
+        "Ada siswa yang tidak aktif atau tidak termasuk cabang penugasan Anda pada tanggal sesi.",
       );
     }
 
@@ -135,21 +202,27 @@ export async function createMyTutorLearningSession(userId, payload) {
       );
     }
 
-    const tutorId = accessibleStudents[0].tutorId;
+    const tutorIds = [
+      ...new Set(accessibleStudents.map((student) => student.tutorId)),
+    ];
+
+    if (tutorIds.length !== 1) {
+      throw new Error("Penugasan tutor tidak valid.");
+    }
+
+    const tutorId = tutorIds[0];
     const branchId = branchIds[0];
 
     // --------------------------------------
-    // 2. VALIDATE ACTIVE SUBJECTS
+    // 3. VALIDATE ACTIVE SUBJECTS
     // --------------------------------------
 
+    const reportStudents = students.filter((student) =>
+      REPORT_REQUIRED_STATUSES.includes(student.attendanceStatus),
+    );
+
     const subjectIds = [
-      ...new Set(
-        students
-          .filter((student) =>
-            REPORT_REQUIRED_STATUSES.includes(student.attendanceStatus),
-          )
-          .map((student) => student.subjectId),
-      ),
+      ...new Set(reportStudents.map((student) => student.subjectId)),
     ];
 
     if (subjectIds.length > 0) {
@@ -171,7 +244,43 @@ export async function createMyTutorLearningSession(userId, payload) {
     }
 
     // --------------------------------------
-    // 3. CREATE ATTENDANCE SESSION
+    // 4. VALIDATE MATERIALS
+    // --------------------------------------
+
+    // Validasi setiap pasangan mata pelajaran dan materi.
+    // Materi harus aktif, level harus aktif, dan subject
+    // pada level harus sama dengan subject laporan.
+
+    for (const student of reportStudents) {
+      if (!student.materialId) {
+        continue;
+      }
+
+      const materialResult = await client.query(
+        `
+          SELECT cm.id
+          FROM curriculum_materials cm
+
+          JOIN curriculum_levels cl
+            ON cl.id = cm.level_id
+
+          WHERE cm.id = $1
+            AND cl.subject_id = $2
+            AND cm.is_active = TRUE
+            AND cl.is_active = TRUE
+        `,
+        [student.materialId, student.subjectId],
+      );
+
+      if (materialResult.rows.length === 0) {
+        throw new Error(
+          "Ada materi yang tidak aktif atau tidak sesuai dengan mata pelajaran yang dipilih.",
+        );
+      }
+    }
+
+    // --------------------------------------
+    // 5. CREATE ATTENDANCE SESSION
     // --------------------------------------
 
     const sessionResult = await client.query(
@@ -186,7 +295,16 @@ export async function createMyTutorLearningSession(userId, payload) {
           notes,
           created_by
         )
-        VALUES ($1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, 'completed', $6, $7)
+        VALUES (
+          $1,
+          COALESCE($2::date, CURRENT_DATE),
+          $3,
+          $4,
+          $5,
+          'completed',
+          $6,
+          $7
+        )
         RETURNING id
       `,
       [
@@ -203,7 +321,7 @@ export async function createMyTutorLearningSession(userId, payload) {
     const sessionId = sessionResult.rows[0].id;
 
     // --------------------------------------
-    // 4. SAVE ATTENDANCE AND LEARNING REPORTS
+    // 6. SAVE ATTENDANCE AND LEARNING REPORTS
     // --------------------------------------
 
     let reportCount = 0;
@@ -226,7 +344,7 @@ export async function createMyTutorLearningSession(userId, payload) {
         maxScore = null,
       } = student;
 
-      // Save attendance
+      // Simpan kehadiran.
       await client.query(
         `
           INSERT INTO student_attendance (
@@ -251,13 +369,12 @@ export async function createMyTutorLearningSession(userId, payload) {
         ],
       );
 
-      // Absent, sick, and permission students
-      // do not receive learning records.
+      // Sakit, izin, dan alfa tidak memiliki laporan belajar.
       if (!REPORT_REQUIRED_STATUSES.includes(attendanceStatus)) {
         continue;
       }
 
-      // Save individual learning report
+      // Simpan laporan belajar.
       await client.query(
         `
           INSERT INTO learning_records (
@@ -277,8 +394,9 @@ export async function createMyTutorLearningSession(userId, payload) {
             max_score
           )
           VALUES (
-            $1, $2, $3, $4, $5, $6, COALESCE($7::date, CURRENT_DATE),
-$8, $9, $10, $11, $12, $13, $14
+            $1, $2, $3, $4, $5, $6,
+            COALESCE($7::date, CURRENT_DATE),
+            $8, $9, $10, $11, $12, $13, $14
           )
         `,
         [
@@ -301,6 +419,10 @@ $8, $9, $10, $11, $12, $13, $14
 
       reportCount += 1;
     }
+
+    // --------------------------------------
+    // 7. COMMIT
+    // --------------------------------------
 
     await client.query("COMMIT");
 
@@ -391,18 +513,25 @@ export async function getMyTutorDailyAttendance(userId, date) {
       WHERE ats.session_date = $2::date
 
         AND EXISTS (
-          SELECT 1
-          FROM tutor_profiles tp
-          JOIN tutor_branch_assignments tba
-            ON tba.tutor_id = tp.id
-          WHERE tp.user_id = $1
-            AND tba.branch_id = ats.branch_id
-            AND tba.assigned_from <= ats.session_date
-            AND (
-              tba.assigned_until IS NULL
-              OR tba.assigned_until >= ats.session_date
-            )
-        )
+  SELECT 1
+  FROM tutor_profiles tp
+
+  JOIN users u
+    ON u.id = tp.user_id
+   AND u.is_active = TRUE
+
+  JOIN tutor_branch_assignments tba
+    ON tba.tutor_id = tp.id
+
+  WHERE tp.user_id = $1
+    AND tp.employment_status = 'active'
+    AND tba.branch_id = ats.branch_id
+    AND tba.assigned_from <= ats.session_date
+    AND (
+      tba.assigned_until IS NULL
+      OR tba.assigned_until >= ats.session_date
+    )
+)
 
       ORDER BY
         ats.created_at DESC,
@@ -485,6 +614,10 @@ export async function updateMyTutorAttendance(userId, attendanceId, payload) {
       `
         SELECT tp.id AS "tutorId"
         FROM tutor_profiles tp
+JOIN users u
+  ON u.id = tp.user_id
+ AND u.is_active = TRUE
+ AND tp.employment_status = 'active'
 
         JOIN tutor_branch_assignments tba
           ON tba.tutor_id = tp.id
@@ -708,6 +841,31 @@ export async function updateMyTutorAttendance(userId, attendanceId, payload) {
           "Materi tidak valid atau tidak sesuai dengan mata pelajaran.",
         );
       }
+    }
+
+    // ==========================================
+    // VALIDATE SCORE
+    // ==========================================
+
+    const score = reportData.score ?? null;
+    const maxScore = reportData.maxScore ?? null;
+
+    if (score !== null && (!Number.isFinite(score) || score < 0)) {
+      throw new Error("Nilai harus berupa angka dan tidak boleh negatif.");
+    }
+
+    if (maxScore !== null && (!Number.isFinite(maxScore) || maxScore <= 0)) {
+      throw new Error(
+        "Nilai maksimal harus berupa angka lebih besar dari nol.",
+      );
+    }
+
+    if (score !== null && maxScore === null) {
+      throw new Error("Nilai maksimal wajib diisi jika nilai diberikan.");
+    }
+
+    if (score !== null && maxScore !== null && score > maxScore) {
+      throw new Error("Nilai tidak boleh melebihi nilai maksimal.");
     }
 
     const normalizedReport = {

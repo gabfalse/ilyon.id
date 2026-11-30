@@ -1,13 +1,13 @@
 import { Router } from "express";
 
+import { AppError } from "../utils/AppError.js";
+
 import {
   loginLimiter,
   registerLimiter,
   verifyEmailOtpLimiter,
   resendEmailOtpLimiter,
 } from "../middlewares/authRateLimit.middleware.js";
-
-import { switchAccountModeController } from "../controllers/accountMode.controller.js";
 
 import {
   register,
@@ -25,7 +25,6 @@ import {
   loginSchema,
   verifyEmailOtpSchema,
   resendEmailOtpSchema,
-  switchAccountModeSchema,
 } from "../validators/auth.validator.js";
 
 import {
@@ -45,15 +44,24 @@ function validate(schema) {
     const result = schema.safeParse(req.body);
 
     if (!result.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Data yang dikirim tidak valid",
-        errors: result.error.flatten().fieldErrors,
-      });
+      const fieldErrors = result.error.flatten().fieldErrors;
+
+      const firstError = Object.values(fieldErrors)
+        .flat()
+        .find((message) => typeof message === "string");
+
+      return next(
+        new AppError(
+          firstError || "Data yang dikirim tidak valid.",
+          400,
+          "VALIDATION_ERROR",
+          firstError || "Data yang dikirim tidak valid.",
+        ),
+      );
     }
 
     req.body = result.data;
-    next();
+    return next();
   };
 }
 
@@ -124,16 +132,3 @@ router.post("/logout", verifyOrigin, verifyCsrfToken, authenticate, logout);
 router.get("/me", authenticate, me);
 
 export default router;
-
-// ==========================================
-// ACCOUNT MODE SWITCH
-// ==========================================
-
-router.patch(
-  "/switch-mode",
-  verifyOrigin,
-  verifyCsrfToken,
-  authenticate,
-  validate(switchAccountModeSchema),
-  switchAccountModeController,
-);

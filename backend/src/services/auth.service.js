@@ -1,6 +1,6 @@
 import argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
-
+import { AppError } from "../utils/AppError.js";
 import { pool } from "../config/database.js";
 import { generateSessionToken } from "../utils/session.js";
 import { createSession } from "./session.service.js";
@@ -9,10 +9,8 @@ import { createSession } from "./session.service.js";
 // AUTH ERROR
 // ==========================================
 
-function createAuthError(message, statusCode = 400) {
-  const error = new Error(message);
-  error.statusCode = statusCode;
-  return error;
+function createAuthError(message, statusCode = 400, code = "AUTH_ERROR") {
+  return new AppError(message, statusCode, code, message);
 }
 
 // ==========================================
@@ -184,7 +182,29 @@ export async function registerUser(data, metadata = {}) {
     await client.query("ROLLBACK").catch(() => {});
 
     if (error.code === "23505") {
-      throw createAuthError("Email atau nomor telepon sudah terdaftar.", 409);
+      const constraint = String(error.constraint || "").toLowerCase();
+
+      if (constraint.includes("email")) {
+        throw createAuthError(
+          "Email sudah digunakan.",
+          409,
+          "EMAIL_ALREADY_EXISTS",
+        );
+      }
+
+      if (/phone|telephone|mobile|nomor_telepon|no_telepon/.test(constraint)) {
+        throw createAuthError(
+          "Nomor telepon sudah digunakan.",
+          409,
+          "PHONE_ALREADY_EXISTS",
+        );
+      }
+
+      throw createAuthError(
+        "Data sudah terdaftar dan tidak boleh duplikat.",
+        409,
+        "DUPLICATE_DATA",
+      );
     }
 
     throw error;
@@ -294,32 +314,30 @@ export async function loginUser(identifier, password, metadata = {}) {
 
     const userResult = await client.query(
       `
-        SELECT
-          u.id,
-          u.email,
-          u.phone,
-          u.full_name,
-u.password_hash,
-u.email_verified_at,
-u.is_active,
-u.active_mode,
-          EXISTS (
-            SELECT 1
-            FROM user_branch_roles ubr
-            INNER JOIN roles r
-              ON r.id = ubr.role_id
-            WHERE ubr.user_id = u.id
-              AND r.role_code IN ('user', 'parent')
-              AND ubr.is_active = TRUE
-          ) AS is_public_user
-
-        FROM users u
-        WHERE (
-          LOWER(u.email) = $1
-          OR u.phone = $2
-        )
-        LIMIT 1
-      `,
+    SELECT
+      u.id,
+      u.email,
+      u.phone,
+      u.full_name,
+      u.password_hash,
+      u.email_verified_at,
+      u.is_active,
+      EXISTS (
+        SELECT 1
+        FROM user_branch_roles ubr
+        INNER JOIN roles r
+          ON r.id = ubr.role_id
+        WHERE ubr.user_id = u.id
+          AND r.role_code = 'user'
+          AND ubr.is_active = TRUE
+      ) AS is_public_user
+    FROM users u
+    WHERE (
+      LOWER(u.email) = $1
+      OR u.phone = $2
+    )
+    LIMIT 1
+  `,
       [normalizedIdentifier, identifier.trim()],
     );
 
@@ -339,7 +357,7 @@ u.active_mode,
 
     // ==========================================
     // CHECK EMAIL VERIFICATION
-    // PUBLIC USER AND PARENT
+    // PUBLIC USER
     // ==========================================
 
     if (user.is_public_user && !user.email_verified_at) {
@@ -388,7 +406,6 @@ u.active_mode,
         email: user.email,
         phone: user.phone,
         fullName: user.full_name,
-        activeMode: user.active_mode || "normal",
       },
       sessionToken,
       session,

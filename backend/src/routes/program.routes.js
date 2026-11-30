@@ -85,7 +85,7 @@ router.get(
   "/:programId/offerings/active",
   requireRole("super_admin", "branch_admin"),
   getActiveProgramOfferings,
-);
+); 
 
 router.get(
   "/:programId/offerings",

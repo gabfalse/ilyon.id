@@ -49,7 +49,14 @@ export async function getMyTutorDailyAttendanceController(req, res, next) {
   try {
     const { date } = req.query;
 
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const parsedDate = new Date(`${date}T00:00:00.000Z`);
+
+    if (
+      !date ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      Number.isNaN(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== date
+    ) {
       return res.status(400).json({
         success: false,
         message: "Tanggal wajib diisi dengan format YYYY-MM-DD.",

@@ -50,7 +50,7 @@ function validate(schema) {
 router.use(authenticate);
 
 // GET: Daftar unit aktif untuk Parent
-router.get("/parent/units", requireRole("parent"), getParentBranches);
+router.get("/parent/units", requireRole("user"), getParentBranches);
 
 // Semua endpoint manajemen cabang hanya untuk super_admin
 router.use(requireRole("super_admin"));

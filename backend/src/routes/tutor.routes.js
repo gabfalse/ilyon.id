@@ -76,78 +76,204 @@ function validateParams(schema) {
 // TUTOR LEARNING VALIDATION
 // ==========================================
 
-const tutorLearningSessionSchema = z.object({
-  sessionDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal sesi tidak valid.")
-    .optional(),
+const tutorLearningSessionSchema = z
+  .object({
+    sessionDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal sesi tidak valid.")
+      .refine((value) => {
+        const date = new Date(`${value}T00:00:00.000Z`);
 
-  startTime: z.string().nullable().optional(),
-  endTime: z.string().nullable().optional(),
+        return (
+          !Number.isNaN(date.getTime()) &&
+          date.toISOString().slice(0, 10) === value
+        );
+      }, "Tanggal sesi tidak valid.")
+      .optional(),
 
-  sessionType: z
-    .enum(["scheduled", "clinic", "private", "small_group", "makeup", "other"])
-    .optional(),
+    startTime: z.string().nullable().optional(),
+    endTime: z.string().nullable().optional(),
 
-  notes: z.string().nullable().optional(),
+    sessionType: z
+      .enum([
+        "scheduled",
+        "clinic",
+        "private",
+        "small_group",
+        "makeup",
+        "other",
+      ])
+      .optional(),
 
-  students: z
-    .array(
-      z.object({
-        studentId: z.uuid("ID siswa tidak valid."),
+    notes: z.string().nullable().optional(),
 
-        attendanceStatus: z.enum([
-          "present",
-          "late",
-          "sick",
-          "permission",
-          "absent",
-        ]),
+    students: z
+      .array(
+        z.object({
+          studentId: z.uuid("ID siswa tidak valid."),
 
-        attendanceNote: z.string().nullable().optional(),
-        checkInAt: z.string().nullable().optional(),
-        checkOutAt: z.string().nullable().optional(),
+          attendanceStatus: z.enum([
+            "present",
+            "late",
+            "sick",
+            "permission",
+            "absent",
+          ]),
 
-        subjectId: z.uuid().nullable().optional(),
+          attendanceNote: z.string().nullable().optional(),
+          checkInAt: z.string().nullable().optional(),
+          checkOutAt: z.string().nullable().optional(),
+
+          subjectId: z.uuid().nullable().optional(),
+          materialId: z.uuid().nullable().optional(),
+
+          topic: z.string().nullable().optional(),
+          activityNotes: z.string().nullable().optional(),
+          strengths: z.string().nullable().optional(),
+          difficulties: z.string().nullable().optional(),
+          followUp: z.string().nullable().optional(),
+
+          score: z.number().finite().min(0).nullable().optional(),
+          maxScore: z.number().finite().positive().nullable().optional(),
+        }),
+      )
+      .length(1, "Satu kali penyimpanan hanya untuk satu siswa."),
+  })
+  .superRefine((data, ctx) => {
+    // ==========================================
+    // VALIDASI JENIS KEGIATAN OTHER
+    // ==========================================
+
+    if (data.sessionType === "other") {
+      const match = String(data.notes || "").match(
+        /Jenis kegiatan:\s*([^\n]+)/i,
+      );
+
+      if (!match || !match[1].trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["notes"],
+          message: "Keterangan jenis kegiatan wajib diisi.",
+        });
+      }
+    }
+
+    // ==========================================
+    // VALIDASI LAPORAN BELAJAR
+    // ==========================================
+
+    data.students.forEach((student, index) => {
+      const requiresReport = ["present", "late"].includes(
+        student.attendanceStatus,
+      );
+
+      if (!requiresReport) return;
+
+      if (!student.subjectId) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["students", index, "subjectId"],
+          message: "Mata pelajaran wajib dipilih.",
+        });
+      }
+
+      if (!String(student.topic || "").trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["students", index, "topic"],
+          message: "Topik pembelajaran wajib diisi.",
+        });
+      }
+
+      if (
+        student.score !== undefined &&
+        student.score !== null &&
+        (student.maxScore === undefined || student.maxScore === null)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["students", index, "maxScore"],
+          message: "Nilai maksimal wajib diisi jika nilai diberikan.",
+        });
+      }
+
+      if (
+        student.score !== undefined &&
+        student.score !== null &&
+        student.maxScore !== undefined &&
+        student.maxScore !== null &&
+        student.score > student.maxScore
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["students", index, "score"],
+          message: "Nilai tidak boleh melebihi nilai maksimal.",
+        });
+      }
+    });
+  });
+
+// ==========================================
+// TUTOR ATTENDANCE VALIDATION
+// ==========================================
+
+const updateTutorAttendanceSchema = z
+  .object({
+    attendanceStatus: z.enum([
+      "present",
+      "late",
+      "sick",
+      "permission",
+      "absent",
+    ]),
+
+    attendanceNote: z.string().nullable().optional(),
+
+    report: z
+      .object({
+        subjectId: z.uuid(),
         materialId: z.uuid().nullable().optional(),
 
-        topic: z.string().nullable().optional(),
+        topic: z.string().trim().min(1, "Topik pembelajaran wajib diisi."),
+
         activityNotes: z.string().nullable().optional(),
         strengths: z.string().nullable().optional(),
         difficulties: z.string().nullable().optional(),
         followUp: z.string().nullable().optional(),
 
-        score: z.number().nonnegative().nullable().optional(),
-        maxScore: z.number().positive().nullable().optional(),
-      }),
-    )
-    .min(1, "Minimal satu siswa harus dipilih."),
-});
+        score: z.number().finite().min(0).nullable().optional(),
+        maxScore: z.number().finite().positive().nullable().optional(),
+      })
+      .nullable()
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.report?.score !== undefined &&
+      data.report.score !== null &&
+      (data.report.maxScore === undefined || data.report.maxScore === null)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["report", "maxScore"],
+        message: "Nilai maksimal wajib diisi jika nilai diberikan.",
+      });
+    }
 
-// ==========================================
-// TUTOR ATTENDANCE VALIDATOR
-// ==========================================
-
-const updateTutorAttendanceSchema = z.object({
-  attendanceStatus: z.enum(["present", "late", "sick", "permission", "absent"]),
-
-  attendanceNote: z.string().nullable().optional(),
-
-  report: z
-    .object({
-      subjectId: z.uuid(),
-      materialId: z.uuid().nullable().optional(),
-      topic: z.string().trim().min(1),
-      activityNotes: z.string().nullable().optional(),
-      strengths: z.string().nullable().optional(),
-      difficulties: z.string().nullable().optional(),
-      followUp: z.string().nullable().optional(),
-      score: z.number().min(0).nullable().optional(),
-      maxScore: z.number().positive().nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-});
+    if (
+      data.report?.score !== undefined &&
+      data.report.score !== null &&
+      data.report.maxScore !== undefined &&
+      data.report.maxScore !== null &&
+      data.report.score > data.report.maxScore
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["report", "score"],
+        message: "Nilai tidak boleh melebihi nilai maksimal.",
+      });
+    }
+  });
 
 // ==========================================
 // TUTOR SELF SERVICE
@@ -199,6 +325,7 @@ router.post(
 // TUTOR DAILY ATTENDANCE
 // ==========================================
 
+// GET KEHADIRAN HARIAN
 router.get(
   "/me/attendance/daily",
   authenticate,
@@ -206,6 +333,7 @@ router.get(
   getMyTutorDailyAttendanceController,
 );
 
+// UPDATE KEHADIRAN
 router.patch(
   "/me/attendance/:attendanceId",
   authenticate,
@@ -214,7 +342,7 @@ router.patch(
   verifyCsrfToken,
   validateParams(
     z.object({
-      attendanceId: z.uuid(),
+      attendanceId: z.uuid("ID kehadiran tidak valid."),
     }),
   ),
   validate(updateTutorAttendanceSchema),
@@ -241,7 +369,7 @@ router.get(
   "/:id",
   validateParams(
     z.object({
-      id: z.uuid("ID tutor tidak valid"),
+      id: z.uuid("ID tutor tidak valid."),
     }),
   ),
   detailTutor,
@@ -269,7 +397,7 @@ router.put(
   verifyCsrfToken,
   validateParams(
     z.object({
-      id: z.uuid("ID tutor tidak valid"),
+      id: z.uuid("ID tutor tidak valid."),
     }),
   ),
   validate(updateTutorSchema),
@@ -286,7 +414,7 @@ router.patch(
   verifyCsrfToken,
   validateParams(
     z.object({
-      id: z.uuid("ID tutor tidak valid"),
+      id: z.uuid("ID tutor tidak valid."),
     }),
   ),
   validate(
