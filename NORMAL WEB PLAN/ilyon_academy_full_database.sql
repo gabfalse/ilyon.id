@@ -961,3 +961,1525 @@ COMMIT;
 --    model and connection strategy are finalized.
 -- 8. This schema is a strong initial foundation. Review business rules
 --    and test migrations in a development Neon database before production.
+
+
+tambahan
+
+BEGIN;
+
+-- ==========================================
+-- 1. MENAMBAHKAN ROLE STAFF
+-- ==========================================
+
+INSERT INTO roles (
+    role_code,
+    role_name,
+    description,
+    is_system_role
+)
+VALUES (
+    'staff',
+    'Staff',
+    'Mengelola operasional sesuai penugasan cabang.',
+    TRUE
+)
+ON CONFLICT (role_code) DO NOTHING;
+
+
+-- ==========================================
+-- 2. MEMBUAT TABEL PENUGASAN CABANG STAFF
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS staff_branch_assignments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    staff_id UUID NOT NULL
+        REFERENCES staff_profiles(id)
+        ON DELETE CASCADE,
+
+    branch_id UUID NOT NULL
+        REFERENCES branches(id)
+        ON DELETE RESTRICT,
+
+    assigned_from DATE NOT NULL DEFAULT CURRENT_DATE,
+
+    assigned_until DATE,
+
+    reason TEXT,
+
+    assigned_by UUID
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT staff_branch_assignments_date_check
+        CHECK (
+            assigned_until IS NULL
+            OR assigned_until >= assigned_from
+        )
+);
+
+
+-- ==========================================
+-- 3. MENJAMIN SATU PENUGASAN AKTIF PER STAFF
+-- ==========================================
+
+CREATE UNIQUE INDEX IF NOT EXISTS
+    staff_branch_assignments_one_active_idx
+ON staff_branch_assignments (staff_id)
+WHERE assigned_until IS NULL;
+
+
+-- ==========================================
+-- 4. INDEX UNTUK PENCARIAN DATA
+-- ==========================================
+
+CREATE INDEX IF NOT EXISTS
+    staff_branch_assignments_branch_idx
+ON staff_branch_assignments (branch_id);
+
+CREATE INDEX IF NOT EXISTS
+    staff_branch_assignments_staff_history_idx
+ON staff_branch_assignments (
+    staff_id,
+    assigned_from DESC
+);
+
+COMMIT;
+-- ==========================================
+-- 1. STRUKTUR TABEL USERS
+-- ==========================================
+
+SELECT
+    column_name,
+    data_type,
+    is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name = 'users'
+ORDER BY ordinal_position;
+
+
+-- ==========================================
+-- 2. RELASI FILES, TUTOR, DAN STAFF
+-- ==========================================
+
+SELECT
+    tc.table_name,
+    kcu.column_name,
+    ccu.table_name AS referenced_table,
+    ccu.column_name AS referenced_column,
+    tc.constraint_name
+FROM information_schema.table_constraints tc
+JOIN information_schema.key_column_usage kcu
+    ON tc.constraint_name = kcu.constraint_name
+   AND tc.constraint_schema = kcu.constraint_schema
+JOIN information_schema.constraint_column_usage ccu
+    ON ccu.constraint_name = tc.constraint_name
+   AND ccu.constraint_schema = tc.constraint_schema
+WHERE tc.constraint_type = 'FOREIGN KEY'
+  AND tc.table_schema = 'public'
+  AND tc.table_name IN (
+      'files',
+      'tutor_profiles',
+      'staff_profiles'
+  )
+ORDER BY tc.table_name, kcu.column_name;
+
+
+-- ==========================================
+-- 3. CARI TABEL TERKAIT SDM
+-- ==========================================
+
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'public'
+  AND table_type = 'BASE TABLE'
+  AND (
+      table_name ILIKE '%leave%'
+      OR table_name ILIKE '%permit%'
+      OR table_name ILIKE '%absence%'
+      OR table_name ILIKE '%employee%'
+      OR table_name ILIKE '%staff%'
+      OR table_name ILIKE '%tutor%'
+      OR table_name ILIKE '%document%'
+  )
+ORDER BY table_name;
+
+
+SELECT
+    tc.table_name,
+    tc.constraint_name,
+    tc.constraint_type,
+    kcu.column_name,
+    ccu.table_name AS foreign_table_name,
+    ccu.column_name AS foreign_column_name
+FROM information_schema.table_constraints tc
+LEFT JOIN information_schema.key_column_usage kcu
+    ON tc.constraint_name = kcu.constraint_name
+    AND tc.table_schema = kcu.table_schema
+LEFT JOIN information_schema.constraint_column_usage ccu
+    ON tc.constraint_name = ccu.constraint_name
+    AND tc.table_schema = ccu.table_schema
+WHERE tc.table_schema = 'public'
+  AND tc.table_name IN (
+      'staff_profiles',
+      'tutor_profiles',
+      'files'
+  )
+ORDER BY tc.table_name, tc.constraint_type, tc.constraint_name;
+
+SELECT
+    sp.user_id,
+    u.full_name,
+    u.email
+FROM staff_profiles sp
+JOIN tutor_profiles tp
+    ON tp.user_id = sp.user_id
+JOIN users u
+    ON u.id = sp.user_id;
+
+    SELECT
+    'staff_profiles' AS profile_type,
+    COUNT(*) AS total_profiles,
+    COUNT(DISTINCT user_id) AS unique_users
+FROM staff_profiles
+
+UNION ALL
+
+SELECT
+    'tutor_profiles' AS profile_type,
+    COUNT(*) AS total_profiles,
+    COUNT(DISTINCT user_id) AS unique_users
+FROM tutor_profiles
+
+UNION ALL
+
+SELECT
+    'all_profiles' AS profile_type,
+    COUNT(*) AS total_profiles,
+    COUNT(DISTINCT user_id) AS unique_users
+FROM (
+    SELECT user_id FROM staff_profiles
+    UNION ALL
+    SELECT user_id FROM tutor_profiles
+) AS profiles;
+
+
+BEGIN;
+
+-- ==========================================
+-- 1. LOCK PROFILE TABLES
+-- ==========================================
+
+LOCK TABLE staff_profiles, tutor_profiles
+IN SHARE ROW EXCLUSIVE MODE;
+
+
+-- ==========================================
+-- 2. CREATE HR PERSON PROFILES
+-- ==========================================
+
+CREATE TABLE hr_person_profiles (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id UUID NOT NULL UNIQUE
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    profile_type VARCHAR(10) NOT NULL
+        CHECK (profile_type IN ('staff', 'tutor')),
+
+    profile_id UUID NOT NULL UNIQUE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+
+-- ==========================================
+-- 3. MIGRATE EXISTING STAFF AND TUTOR
+-- ==========================================
+
+INSERT INTO hr_person_profiles (
+    user_id,
+    profile_type,
+    profile_id
+)
+SELECT
+    user_id,
+    'staff',
+    id
+FROM staff_profiles
+
+UNION ALL
+
+SELECT
+    user_id,
+    'tutor',
+    id
+FROM tutor_profiles;
+
+
+-- ==========================================
+-- 4. CREATE PROFILE REGISTRY TRIGGER
+-- ==========================================
+
+CREATE OR REPLACE FUNCTION sync_hr_person_profile()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_profile_type VARCHAR(10);
+BEGIN
+
+    IF TG_TABLE_NAME = 'staff_profiles' THEN
+        v_profile_type := 'staff';
+    ELSE
+        v_profile_type := 'tutor';
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+
+        DELETE FROM hr_person_profiles
+        WHERE user_id = OLD.user_id
+          AND profile_id = OLD.id;
+
+        RETURN OLD;
+
+    ELSIF TG_OP = 'UPDATE' THEN
+
+        IF NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+
+            DELETE FROM hr_person_profiles
+            WHERE user_id = OLD.user_id
+              AND profile_id = OLD.id;
+
+            INSERT INTO hr_person_profiles (
+                user_id,
+                profile_type,
+                profile_id
+            )
+            VALUES (
+                NEW.user_id,
+                v_profile_type,
+                NEW.id
+            );
+
+        ELSE
+
+            UPDATE hr_person_profiles
+            SET profile_id = NEW.id
+            WHERE user_id = OLD.user_id
+              AND profile_id = OLD.id;
+
+        END IF;
+
+        RETURN NEW;
+
+    ELSE
+
+        INSERT INTO hr_person_profiles (
+            user_id,
+            profile_type,
+            profile_id
+        )
+        VALUES (
+            NEW.user_id,
+            v_profile_type,
+            NEW.id
+        );
+
+        RETURN NEW;
+
+    END IF;
+
+END;
+$$ LANGUAGE plpgsql;
+
+
+-- ==========================================
+-- 5. ATTACH STAFF TRIGGER
+-- ==========================================
+
+CREATE TRIGGER trg_staff_hr_person_profile
+AFTER INSERT OR UPDATE OR DELETE
+ON staff_profiles
+FOR EACH ROW
+EXECUTE FUNCTION sync_hr_person_profile();
+
+
+-- ==========================================
+-- 6. ATTACH TUTOR TRIGGER
+-- ==========================================
+
+CREATE TRIGGER trg_tutor_hr_person_profile
+AFTER INSERT OR UPDATE OR DELETE
+ON tutor_profiles
+FOR EACH ROW
+EXECUTE FUNCTION sync_hr_person_profile();
+
+
+COMMIT;
+
+SELECT
+    c.relname AS table_name,
+    t.tgname AS trigger_name,
+    CASE t.tgenabled
+        WHEN 'O' THEN 'ENABLED'
+        WHEN 'D' THEN 'DISABLED'
+        WHEN 'R' THEN 'REPLICA'
+        WHEN 'A' THEN 'ALWAYS'
+    END AS trigger_status,
+    pg_get_triggerdef(t.oid) AS trigger_definition
+FROM pg_trigger t
+JOIN pg_class c
+    ON c.oid = t.tgrelid
+JOIN pg_namespace n
+    ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+  AND t.tgname IN (
+      'trg_staff_hr_person_profile',
+      'trg_tutor_hr_person_profile'
+  )
+ORDER BY c.relname;
+
+BEGIN;
+
+CREATE TABLE hr_documents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    hr_person_profile_id UUID NOT NULL
+        REFERENCES hr_person_profiles(id)
+        ON DELETE RESTRICT,
+
+    file_id UUID NOT NULL UNIQUE
+        REFERENCES files(id)
+        ON DELETE RESTRICT,
+
+    document_type VARCHAR(40) NOT NULL
+        CHECK (
+            document_type IN (
+                'identity',
+                'education',
+                'certification',
+                'cv',
+                'employment_contract',
+                'employment_letter',
+                'other'
+            )
+        ),
+
+    document_name VARCHAR(180) NOT NULL,
+    document_number VARCHAR(100),
+
+    issued_date DATE,
+    expiry_date DATE,
+
+    verification_status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (
+            verification_status IN (
+                'pending',
+                'verified',
+                'rejected'
+            )
+        ),
+
+    verified_by UUID
+        REFERENCES users(id)
+        ON DELETE SET NULL,
+
+    verified_at TIMESTAMPTZ,
+
+    notes TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_hr_document_dates
+        CHECK (
+            issued_date IS NULL
+            OR expiry_date IS NULL
+            OR expiry_date >= issued_date
+        ),
+
+    CONSTRAINT chk_hr_document_verification
+        CHECK (
+            (
+                verification_status = 'pending'
+                AND verified_by IS NULL
+                AND verified_at IS NULL
+            )
+            OR
+            (
+                verification_status IN ('verified', 'rejected')
+                AND verified_by IS NOT NULL
+                AND verified_at IS NOT NULL
+            )
+        )
+);
+
+CREATE INDEX idx_hr_documents_profile
+    ON hr_documents(hr_person_profile_id);
+
+CREATE INDEX idx_hr_documents_verification
+    ON hr_documents(verification_status);
+
+CREATE INDEX idx_hr_documents_expiry
+    ON hr_documents(expiry_date)
+    WHERE expiry_date IS NOT NULL;
+
+COMMIT;
+
+BEGIN;
+
+ALTER TABLE hr_documents
+DROP CONSTRAINT hr_documents_verified_by_fkey;
+
+ALTER TABLE hr_documents
+ADD CONSTRAINT hr_documents_verified_by_fkey
+FOREIGN KEY (verified_by)
+REFERENCES users(id)
+ON DELETE RESTRICT;
+
+COMMIT;
+
+
+CREATE TABLE hr_document_storage_cleanup_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    file_id UUID NOT NULL
+        REFERENCES files(id) ON DELETE CASCADE,
+
+    storage_key TEXT NOT NULL,
+
+    attempts INTEGER NOT NULL DEFAULT 0
+        CHECK (attempts >= 0),
+
+    last_error TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_hr_document_cleanup_file_key
+        UNIQUE (file_id, storage_key)
+);
+
+CREATE INDEX idx_hr_document_cleanup_created
+    ON hr_document_storage_cleanup_jobs(created_at);
+
+
+
+BEGIN;
+
+-- =========================================================
+-- 1. RECRUITMENT VACANCIES
+-- =========================================================
+
+CREATE TABLE recruitment_vacancies (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    vacancy_code VARCHAR(40) NOT NULL UNIQUE,
+    title VARCHAR(180) NOT NULL,
+
+    branch_id UUID REFERENCES branches(id) ON DELETE RESTRICT,
+
+    employment_type VARCHAR(30) NOT NULL DEFAULT 'full_time'
+        CHECK (employment_type IN (
+            'full_time', 'part_time', 'contract',
+            'internship', 'freelance'
+        )),
+
+    location VARCHAR(180),
+    description TEXT NOT NULL,
+    responsibilities TEXT,
+    requirements TEXT,
+
+    openings INTEGER NOT NULL DEFAULT 1 CHECK (openings >= 1),
+
+    status VARCHAR(20) NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'published', 'closed', 'archived')),
+
+    published_at TIMESTAMPTZ,
+    closes_at TIMESTAMPTZ,
+
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CHECK (
+        closes_at IS NULL
+        OR published_at IS NULL
+        OR closes_at >= published_at
+    )
+);
+
+
+-- =========================================================
+-- 2. RECRUITMENT APPLICATIONS
+-- =========================================================
+
+CREATE TABLE recruitment_applications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    vacancy_id UUID NOT NULL
+        REFERENCES recruitment_vacancies(id) ON DELETE RESTRICT,
+
+    application_number VARCHAR(40) NOT NULL UNIQUE,
+
+    full_name VARCHAR(180) NOT NULL,
+    email VARCHAR(180) NOT NULL,
+    phone VARCHAR(40) NOT NULL,
+
+    address TEXT,
+    city VARCHAR(100),
+    province VARCHAR(100),
+
+    education_level VARCHAR(100),
+    education_major VARCHAR(150),
+
+    experience_years NUMERIC(4,1)
+        CHECK (experience_years IS NULL OR experience_years >= 0),
+
+    current_occupation VARCHAR(150),
+    cover_letter TEXT,
+    portfolio_url TEXT,
+
+    tracking_token_hash VARCHAR(64) NOT NULL UNIQUE,
+
+    status VARCHAR(30) NOT NULL DEFAULT 'submitted'
+        CHECK (status IN (
+            'submitted', 'screening', 'shortlisted',
+            'interview', 'accepted', 'rejected',
+            'talent_pool', 'withdrawn'
+        )),
+
+    submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    converted_user_id UUID UNIQUE
+        REFERENCES users(id) ON DELETE RESTRICT,
+
+    converted_profile_type VARCHAR(10)
+        CHECK (
+            converted_profile_type IS NULL
+            OR converted_profile_type IN ('staff', 'tutor')
+        ),
+
+    converted_profile_id UUID,
+
+    converted_at TIMESTAMPTZ,
+    converted_by UUID REFERENCES users(id) ON DELETE RESTRICT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_recruitment_application_conversion
+        CHECK (
+            (
+                converted_user_id IS NULL
+                AND converted_profile_type IS NULL
+                AND converted_profile_id IS NULL
+                AND converted_at IS NULL
+                AND converted_by IS NULL
+            )
+            OR
+            (
+                converted_user_id IS NOT NULL
+                AND converted_profile_type IS NOT NULL
+                AND converted_profile_id IS NOT NULL
+                AND converted_at IS NOT NULL
+                AND converted_by IS NOT NULL
+            )
+        )
+);
+
+CREATE UNIQUE INDEX recruitment_applications_email_unique_idx
+ON recruitment_applications (LOWER(email));
+
+CREATE INDEX recruitment_applications_vacancy_status_idx
+ON recruitment_applications (vacancy_id, status);
+
+CREATE INDEX recruitment_applications_created_idx
+ON recruitment_applications (created_at DESC);
+
+
+-- =========================================================
+-- 3. RECRUITMENT DOCUMENTS
+-- =========================================================
+
+CREATE TABLE recruitment_documents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    application_id UUID NOT NULL
+        REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+
+    file_id UUID NOT NULL UNIQUE
+        REFERENCES files(id) ON DELETE RESTRICT,
+
+    document_type VARCHAR(40) NOT NULL
+        CHECK (document_type IN (
+            'cv', 'identity', 'education',
+            'certification', 'portfolio', 'other'
+        )),
+
+    document_name VARCHAR(180) NOT NULL,
+
+    verification_status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (verification_status IN ('pending', 'verified', 'rejected')),
+
+    verified_by UUID REFERENCES users(id) ON DELETE RESTRICT,
+    verified_at TIMESTAMPTZ,
+    notes TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_recruitment_document_verification
+        CHECK (
+            (
+                verification_status = 'pending'
+                AND verified_by IS NULL
+                AND verified_at IS NULL
+            )
+            OR
+            (
+                verification_status IN ('verified', 'rejected')
+                AND verified_by IS NOT NULL
+                AND verified_at IS NOT NULL
+            )
+        )
+);
+
+CREATE INDEX recruitment_documents_application_idx
+ON recruitment_documents (application_id);
+
+CREATE INDEX recruitment_documents_verification_idx
+ON recruitment_documents (verification_status);
+
+
+-- =========================================================
+-- 4. RECRUITMENT STAGE HISTORIES
+-- =========================================================
+
+CREATE TABLE recruitment_stage_histories (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    application_id UUID NOT NULL
+        REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+
+    from_status VARCHAR(30)
+        CHECK (
+            from_status IS NULL
+            OR from_status IN (
+                'submitted', 'screening', 'shortlisted',
+                'interview', 'accepted', 'rejected',
+                'talent_pool', 'withdrawn'
+            )
+        ),
+
+    to_status VARCHAR(30) NOT NULL
+        CHECK (to_status IN (
+            'submitted', 'screening', 'shortlisted',
+            'interview', 'accepted', 'rejected',
+            'talent_pool', 'withdrawn'
+        )),
+
+    notes TEXT,
+    changed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX recruitment_stage_histories_application_idx
+ON recruitment_stage_histories (application_id, created_at DESC);
+
+
+-- =========================================================
+-- 5. RECRUITMENT INTERVIEWS
+-- =========================================================
+
+CREATE TABLE recruitment_interviews (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    application_id UUID NOT NULL
+        REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+
+    interview_round INTEGER NOT NULL DEFAULT 1
+        CHECK (interview_round >= 1),
+
+    interview_type VARCHAR(20) NOT NULL DEFAULT 'onsite'
+        CHECK (interview_type IN ('onsite', 'online', 'phone')),
+
+    scheduled_at TIMESTAMPTZ NOT NULL,
+
+    duration_minutes INTEGER
+        CHECK (duration_minutes IS NULL OR duration_minutes > 0),
+
+    location_or_link TEXT,
+
+    interviewer_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'scheduled'
+        CHECK (status IN ('scheduled', 'completed', 'cancelled', 'no_show')),
+
+    outcome VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (outcome IN ('pending', 'passed', 'failed', 'hold')),
+
+    internal_notes TEXT,
+
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX recruitment_interviews_application_idx
+ON recruitment_interviews (application_id, scheduled_at);
+
+CREATE INDEX recruitment_interviews_interviewer_idx
+ON recruitment_interviews (interviewer_id, scheduled_at);
+
+
+-- =========================================================
+-- 6. RECRUITMENT EVALUATIONS
+-- =========================================================
+
+CREATE TABLE recruitment_evaluations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    application_id UUID NOT NULL
+        REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+
+    evaluator_id UUID NOT NULL
+        REFERENCES users(id) ON DELETE RESTRICT,
+
+    interview_id UUID
+        REFERENCES recruitment_interviews(id) ON DELETE SET NULL,
+
+    evaluation_stage VARCHAR(30) NOT NULL
+        CHECK (evaluation_stage IN ('screening', 'interview', 'final')),
+
+    score NUMERIC(5,2)
+        CHECK (score IS NULL OR score BETWEEN 0 AND 100),
+
+    recommendation VARCHAR(25) NOT NULL DEFAULT 'pending'
+        CHECK (recommendation IN (
+            'pending', 'recommended', 'not_recommended', 'hold'
+        )),
+
+    strengths TEXT,
+    weaknesses TEXT,
+    internal_notes TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    UNIQUE (application_id, evaluator_id, evaluation_stage)
+);
+
+CREATE INDEX recruitment_evaluations_application_idx
+ON recruitment_evaluations (application_id);
+
+
+-- =========================================================
+-- 7. RECRUITMENT DOCUMENT STORAGE CLEANUP
+-- =========================================================
+
+CREATE TABLE recruitment_document_storage_cleanup_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    file_id UUID NOT NULL
+        REFERENCES files(id) ON DELETE CASCADE,
+
+    storage_key TEXT NOT NULL,
+
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    last_error TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_recruitment_document_cleanup_file_key
+        UNIQUE (file_id, storage_key)
+);
+
+CREATE INDEX recruitment_document_cleanup_created_idx
+ON recruitment_document_storage_cleanup_jobs (created_at);
+
+
+-- =========================================================
+-- 8. UPDATED_AT TRIGGERS
+-- =========================================================
+
+CREATE TRIGGER trg_recruitment_vacancies_updated_at
+BEFORE UPDATE ON recruitment_vacancies
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
+
+CREATE TRIGGER trg_recruitment_applications_updated_at
+BEFORE UPDATE ON recruitment_applications
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
+
+CREATE TRIGGER trg_recruitment_documents_updated_at
+BEFORE UPDATE ON recruitment_documents
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
+
+CREATE TRIGGER trg_recruitment_interviews_updated_at
+BEFORE UPDATE ON recruitment_interviews
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
+
+COMMIT;
+
+BEGIN;
+
+ALTER TABLE password_reset_tokens
+ADD COLUMN token_type VARCHAR(30)
+NOT NULL DEFAULT 'password_reset'
+CHECK (
+    token_type IN (
+        'password_activation',
+        'password_reset'
+    )
+);
+
+CREATE INDEX idx_password_reset_tokens_user_type
+ON password_reset_tokens (
+    user_id,
+    token_type,
+    expires_at
+);
+
+COMMIT;
+
+ALTER TABLE recruitment_applications
+ADD COLUMN IF NOT EXISTS tracking_token_encrypted TEXT;
+
+CREATE TABLE email_verification_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id UUID NOT NULL
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+
+    expires_at TIMESTAMPTZ NOT NULL,
+
+    used_at TIMESTAMPTZ,
+
+    attempts INTEGER NOT NULL DEFAULT 0,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT email_verification_attempts_check
+        CHECK (attempts >= 0 AND attempts <= 5)
+);
+
+CREATE INDEX idx_email_verification_user
+ON email_verification_tokens(user_id);
+
+CREATE INDEX idx_email_verification_expiry
+ON email_verification_tokens(expires_at);
+
+CREATE TABLE email_verification_challenges (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id UUID NOT NULL UNIQUE
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    challenge_hash VARCHAR(64) NOT NULL UNIQUE,
+
+    expires_at TIMESTAMPTZ NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_email_verification_challenges_expiry
+ON email_verification_challenges(expires_at);
+
+
+CREATE TABLE registration_devices (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    device_token_hash VARCHAR(64) NOT NULL UNIQUE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE parent_registration_device_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    device_id UUID NOT NULL
+        REFERENCES registration_devices(id)
+        ON DELETE CASCADE,
+
+    user_id UUID NOT NULL UNIQUE
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_parent_registration_device_logs_window
+ON parent_registration_device_logs (
+    device_id,
+    registered_at
+);
+
+CREATE INDEX idx_registration_devices_last_seen
+ON registration_devices (last_seen_at);
+
+
+
+BEGIN;
+
+-- =====================================================
+-- 1. PROGRAMS: ubah menjadi master kategori pembelajaran
+-- =====================================================
+
+-- Kolom lama dipertahankan untuk kompatibilitas sementara.
+-- Nilainya tidak lagi menjadi sumber konfigurasi layanan.
+
+ALTER TABLE public.programs
+    ALTER COLUMN delivery_type DROP NOT NULL,
+    ALTER COLUMN program_model DROP NOT NULL,
+    ALTER COLUMN billing_period DROP NOT NULL;
+
+ALTER TABLE public.programs
+    DROP CONSTRAINT IF EXISTS programs_delivery_type_check,
+    DROP CONSTRAINT IF EXISTS programs_program_model_check,
+    DROP CONSTRAINT IF EXISTS programs_billing_period_check;
+
+
+-- =====================================================
+-- 2. PROGRAM OFFERINGS
+-- =====================================================
+
+CREATE TABLE public.program_offerings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    program_id UUID NOT NULL
+        REFERENCES public.programs(id) ON DELETE RESTRICT,
+
+    offering_code VARCHAR(50) NOT NULL UNIQUE,
+    offering_name VARCHAR(150) NOT NULL,
+
+    delivery_type VARCHAR(20) NOT NULL,
+    learning_method VARCHAR(30) NOT NULL,
+
+    billing_period VARCHAR(20) NOT NULL,
+
+    price NUMERIC(14,2) NOT NULL DEFAULT 0,
+    pricing_unit VARCHAR(20) NOT NULL DEFAULT 'per_student',
+
+    meeting_quota INTEGER,
+    is_unlimited BOOLEAN NOT NULL DEFAULT FALSE,
+
+    min_students INTEGER,
+    max_students INTEGER,
+
+    session_duration_minutes INTEGER,
+    is_flexible_duration BOOLEAN NOT NULL DEFAULT FALSE,
+
+    description TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT program_offerings_delivery_check
+        CHECK (delivery_type IN ('online', 'onsite', 'visit')),
+
+    CONSTRAINT program_offerings_method_check
+        CHECK (learning_method IN (
+            'regular',
+            'private',
+            'small_group',
+            'clinic'
+        )),
+
+    CONSTRAINT program_offerings_billing_check
+        CHECK (billing_period IN (
+            'per_session',
+            'weekly',
+            'monthly',
+            'package',
+            'custom'
+        )),
+
+    CONSTRAINT program_offerings_pricing_unit_check
+        CHECK (pricing_unit IN ('per_student', 'per_group')),
+
+    CONSTRAINT program_offerings_price_check
+        CHECK (price >= 0),
+
+    CONSTRAINT program_offerings_quota_check
+        CHECK (
+            (is_unlimited = TRUE AND meeting_quota IS NULL)
+            OR
+            (is_unlimited = FALSE AND
+                (meeting_quota IS NULL OR meeting_quota > 0))
+        ),
+
+    CONSTRAINT program_offerings_students_check
+        CHECK (
+            (min_students IS NULL OR min_students >= 1)
+            AND
+            (max_students IS NULL OR max_students >= 1)
+            AND
+            (min_students IS NULL OR max_students IS NULL
+                OR max_students >= min_students)
+        ),
+
+    CONSTRAINT program_offerings_duration_check
+        CHECK (
+            session_duration_minutes IS NULL
+            OR session_duration_minutes > 0
+        )
+);
+
+CREATE INDEX idx_program_offerings_program
+    ON public.program_offerings(program_id);
+
+CREATE INDEX idx_program_offerings_active
+    ON public.program_offerings(program_id, is_active);
+
+
+-- =====================================================
+-- 3. ENROLLMENT CONTRACTS
+-- =====================================================
+
+CREATE TABLE public.enrollment_contracts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    branch_id UUID NOT NULL
+        REFERENCES public.branches(id) ON DELETE RESTRICT,
+
+    offering_id UUID NOT NULL
+        REFERENCES public.program_offerings(id) ON DELETE RESTRICT,
+
+    contract_code VARCHAR(50) NOT NULL UNIQUE,
+
+    learning_method VARCHAR(30) NOT NULL,
+
+    start_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    end_date DATE,
+
+    total_price NUMERIC(14,2) NOT NULL DEFAULT 0,
+    billing_period VARCHAR(20) NOT NULL,
+    meeting_quota INTEGER,
+    is_unlimited BOOLEAN NOT NULL DEFAULT FALSE,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+
+    notes TEXT,
+    created_by UUID
+        REFERENCES public.users(id) ON DELETE SET NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT enrollment_contracts_method_check
+        CHECK (learning_method IN (
+            'private',
+            'small_group',
+            'regular',
+            'clinic'
+        )),
+
+    CONSTRAINT enrollment_contracts_price_check
+        CHECK (total_price >= 0),
+
+    CONSTRAINT enrollment_contracts_billing_check
+        CHECK (billing_period IN (
+            'per_session',
+            'weekly',
+            'monthly',
+            'package',
+            'custom'
+        )),
+
+    CONSTRAINT enrollment_contracts_quota_check
+        CHECK (
+            (is_unlimited = TRUE AND meeting_quota IS NULL)
+            OR
+            (is_unlimited = FALSE AND
+                (meeting_quota IS NULL OR meeting_quota > 0))
+        ),
+
+    CONSTRAINT enrollment_contracts_date_check
+        CHECK (end_date IS NULL OR end_date >= start_date),
+
+    CONSTRAINT enrollment_contracts_status_check
+        CHECK (status IN (
+            'pending',
+            'active',
+            'paused',
+            'completed',
+            'cancelled'
+        ))
+);
+
+CREATE INDEX idx_enrollment_contracts_branch
+    ON public.enrollment_contracts(branch_id);
+
+CREATE INDEX idx_enrollment_contracts_offering
+    ON public.enrollment_contracts(offering_id);
+
+CREATE INDEX idx_enrollment_contracts_status
+    ON public.enrollment_contracts(status);
+
+
+-- =====================================================
+-- 4. STUDENT ENROLLMENTS: tambahkan offering
+-- =====================================================
+
+ALTER TABLE public.student_enrollments
+    ADD COLUMN offering_id UUID;
+
+ALTER TABLE public.student_enrollments
+    ADD CONSTRAINT student_enrollments_offering_id_fkey
+    FOREIGN KEY (offering_id)
+    REFERENCES public.program_offerings(id)
+    ON DELETE RESTRICT;
+
+CREATE INDEX idx_enrollments_offering
+    ON public.student_enrollments(offering_id);
+
+
+-- =====================================================
+-- 5. ENROLLMENT CONTRACT MEMBERS
+-- =====================================================
+
+CREATE TABLE public.enrollment_contract_members (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    contract_id UUID NOT NULL
+        REFERENCES public.enrollment_contracts(id) ON DELETE RESTRICT,
+
+    enrollment_id UUID NOT NULL UNIQUE
+        REFERENCES public.student_enrollments(id) ON DELETE RESTRICT,
+
+    contribution_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
+
+    joined_at DATE NOT NULL DEFAULT CURRENT_DATE,
+    left_at DATE,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'active',
+
+    notes TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT contract_members_contribution_check
+        CHECK (contribution_amount >= 0),
+
+    CONSTRAINT contract_members_date_check
+        CHECK (left_at IS NULL OR left_at >= joined_at),
+
+    CONSTRAINT contract_members_status_check
+        CHECK (status IN ('active', 'completed', 'left'))
+);
+
+CREATE UNIQUE INDEX idx_contract_members_unique_enrollment
+    ON public.enrollment_contract_members(enrollment_id);
+
+CREATE INDEX idx_contract_members_contract
+    ON public.enrollment_contract_members(contract_id);
+
+COMMIT;
+
+
+BEGIN;
+
+-- Hapus aturan UNIQUE global pada student_code
+ALTER TABLE students
+DROP CONSTRAINT students_student_code_key;
+
+-- Ganti dengan UNIQUE berdasarkan cabang dan kode siswa
+ALTER TABLE students
+ADD CONSTRAINT students_branch_student_code_key
+UNIQUE (primary_branch_id, student_code);
+
+-- Setiap siswa wajib memiliki cabang pemilik
+ALTER TABLE students
+ALTER COLUMN primary_branch_id SET NOT NULL;
+
+COMMIT;
+
+BEGIN;
+
+-- ==========================================
+-- 1. UNIQUE untuk identitas siswa dan cabang
+-- ==========================================
+
+ALTER TABLE students
+ADD CONSTRAINT students_id_primary_branch_unique
+UNIQUE (id, primary_branch_id);
+
+
+-- ==========================================
+-- 2. UNIQUE untuk offering dan program
+-- ==========================================
+
+ALTER TABLE program_offerings
+ADD CONSTRAINT program_offerings_id_program_unique
+UNIQUE (id, program_id);
+
+
+-- ==========================================
+-- 3. Enrollment harus menggunakan cabang
+--    yang sama dengan cabang pemilik siswa
+-- ==========================================
+
+ALTER TABLE student_enrollments
+ADD CONSTRAINT enrollment_student_branch_fkey
+FOREIGN KEY (student_id, branch_id)
+REFERENCES students (id, primary_branch_id);
+
+
+-- ==========================================
+-- 4. Program enrollment harus sama dengan
+--    program milik offering
+-- ==========================================
+
+ALTER TABLE student_enrollments
+ADD CONSTRAINT enrollment_offering_program_fkey
+FOREIGN KEY (offering_id, program_id)
+REFERENCES program_offerings (id, program_id);
+
+COMMIT;
+
+BEGIN;
+
+ALTER TABLE public.enrollment_contracts
+ADD COLUMN offering_code VARCHAR(50) NOT NULL,
+ADD COLUMN offering_name VARCHAR(150) NOT NULL,
+ADD COLUMN delivery_type VARCHAR(20) NOT NULL,
+ADD COLUMN pricing_unit VARCHAR(20) NOT NULL,
+ADD COLUMN unit_price NUMERIC NOT NULL,
+ADD COLUMN session_duration_minutes INTEGER,
+ADD COLUMN is_flexible_duration BOOLEAN NOT NULL,
+ADD COLUMN min_students INTEGER,
+ADD COLUMN max_students INTEGER;
+
+-- Validasi jenis layanan
+ALTER TABLE public.enrollment_contracts
+ADD CONSTRAINT enrollment_contracts_delivery_check
+CHECK (
+    delivery_type IN ('online', 'onsite', 'visit')
+);
+
+-- Validasi satuan harga
+ALTER TABLE public.enrollment_contracts
+ADD CONSTRAINT enrollment_contracts_pricing_unit_check
+CHECK (
+    pricing_unit IN ('per_student', 'per_group')
+);
+
+-- Validasi harga dasar
+ALTER TABLE public.enrollment_contracts
+ADD CONSTRAINT enrollment_contracts_unit_price_check
+CHECK (unit_price >= 0);
+
+-- Validasi durasi
+ALTER TABLE public.enrollment_contracts
+ADD CONSTRAINT enrollment_contracts_duration_check
+CHECK (
+    session_duration_minutes IS NULL
+    OR session_duration_minutes > 0
+);
+
+-- Validasi jumlah siswa
+ALTER TABLE public.enrollment_contracts
+ADD CONSTRAINT enrollment_contracts_students_check
+CHECK (
+    (min_students IS NULL OR min_students >= 1)
+    AND
+    (max_students IS NULL OR max_students >= 1)
+    AND
+    (
+        min_students IS NULL
+        OR max_students IS NULL
+        OR max_students >= min_students
+    )
+);
+
+COMMIT;
+
+BEGIN;
+
+-- Hapus batasan satu Enrollment hanya boleh memiliki satu Contract
+ALTER TABLE public.enrollment_contract_members
+DROP CONSTRAINT enrollment_contract_members_enrollment_id_key;
+
+-- Batasi hanya satu keanggotaan Contract aktif per Enrollment
+CREATE UNIQUE INDEX enrollment_contract_members_one_active_per_enrollment
+ON public.enrollment_contract_members (enrollment_id)
+WHERE status = 'active';
+
+COMMIT;
+
+DROP INDEX IF EXISTS public.idx_contract_members_unique_enrollment;
+
+
+-- =====================================================
+-- PARENT STUDENT CLAIMS
+-- Permintaan Parent untuk menghubungkan siswa yang sudah ada
+-- =====================================================
+
+CREATE TABLE IF NOT EXISTS parent_student_claims (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    parent_id UUID NOT NULL
+        REFERENCES parents(id),
+
+    student_id UUID NOT NULL
+        REFERENCES students(id),
+
+    relationship_label VARCHAR(50),
+
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (
+            status IN (
+                'pending',
+                'approved',
+                'rejected',
+                'cancelled'
+            )
+        ),
+
+    reviewed_by UUID
+        REFERENCES users(id),
+
+    reviewed_at TIMESTAMPTZ,
+
+    review_notes TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+
+-- =====================================================
+-- INDEX
+-- =====================================================
+
+CREATE INDEX IF NOT EXISTS idx_parent_student_claims_parent
+ON parent_student_claims(parent_id);
+
+CREATE INDEX IF NOT EXISTS idx_parent_student_claims_student
+ON parent_student_claims(student_id);
+
+CREATE INDEX IF NOT EXISTS idx_parent_student_claims_status
+ON parent_student_claims(status);
+
+CREATE INDEX IF NOT EXISTS idx_parent_student_claims_created
+ON parent_student_claims(created_at DESC);
+
+
+-- =====================================================
+-- PREVENT DUPLICATE PENDING CLAIM
+-- Parent yang sama tidak boleh mengajukan klaim
+-- siswa yang sama berkali-kali secara bersamaan.
+-- =====================================================
+
+CREATE UNIQUE INDEX IF NOT EXISTS
+uq_parent_student_claims_pending
+ON parent_student_claims(parent_id, student_id)
+WHERE status = 'pending';
+
+
+-- ==========================================
+-- UPDATE PARENT STUDENT CLAIMS
+-- ILYON ACADEMY
+-- ==========================================
+
+BEGIN;
+
+-- 1. Student ID boleh kosong sampai admin
+--    memilih data siswa yang sesuai.
+ALTER TABLE parent_student_claims
+ALTER COLUMN student_id DROP NOT NULL;
+
+-- 2. Tambahkan kode klaim.
+ALTER TABLE parent_student_claims
+ADD COLUMN IF NOT EXISTS claim_code VARCHAR(20);
+
+-- 3. Tambahkan identitas anak dan kontak orang tua.
+ALTER TABLE parent_student_claims
+ADD COLUMN IF NOT EXISTS student_name VARCHAR(180);
+
+ALTER TABLE parent_student_claims
+ADD COLUMN IF NOT EXISTS birth_date DATE;
+
+ALTER TABLE parent_student_claims
+ADD COLUMN IF NOT EXISTS whatsapp_number VARCHAR(30);
+
+-- 4. Unique index untuk kode klaim.
+CREATE UNIQUE INDEX IF NOT EXISTS
+uq_parent_student_claims_claim_code
+ON parent_student_claims(claim_code)
+WHERE claim_code IS NOT NULL;
+
+-- 5. Index untuk pencarian klaim.
+CREATE INDEX IF NOT EXISTS
+idx_parent_student_claims_whatsapp
+ON parent_student_claims(whatsapp_number);
+
+CREATE INDEX IF NOT EXISTS
+idx_parent_student_claims_student_name
+ON parent_student_claims(student_name);
+
+COMMIT;
+
+
+BEGIN;
+
+-- Menyimpan unit yang dipilih orang tua.
+ALTER TABLE parent_student_claims
+ADD COLUMN IF NOT EXISTS branch_id UUID
+REFERENCES branches(id);
+
+-- Mengisi branch_id untuk klaim lama
+-- berdasarkan unit utama siswa.
+UPDATE parent_student_claims psc
+SET branch_id = s.primary_branch_id
+FROM students s
+WHERE psc.student_id = s.id
+  AND psc.branch_id IS NULL;
+
+-- Index untuk daftar klaim berdasarkan unit.
+CREATE INDEX IF NOT EXISTS
+idx_parent_student_claims_branch_status
+ON parent_student_claims(branch_id, status);
+
+COMMIT;
+
+ALTER TABLE parent_student_claims
+ADD COLUMN IF NOT EXISTS requested_student_id UUID
+REFERENCES students(id)
+ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS
+idx_parent_student_claims_requested_student
+ON parent_student_claims(requested_student_id);
+
+ALTER TABLE students
+ADD CONSTRAINT students_student_code_global_key
+UNIQUE (student_code);
+
+CREATE SEQUENCE IF NOT EXISTS students_isc_sequence
+START WITH 1
+INCREMENT BY 1
+MINVALUE 1
+NO MAXVALUE
+NO CYCLE;
+
+CREATE UNIQUE INDEX IF NOT EXISTS
+uq_parent_student_claims_pending_requested_student
+ON parent_student_claims (parent_id, requested_student_id)
+WHERE status = 'pending'
+  AND requested_student_id IS NOT NULL;
