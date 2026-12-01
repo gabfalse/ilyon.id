@@ -1,6 +1,6 @@
 import argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
-import { AppError } from "../utils/AppError.js";
+import { AppError } from "../utils/appError.js";
 import { pool } from "../config/database.js";
 import { generateSessionToken } from "../utils/session.js";
 import { createSession } from "./session.service.js";
