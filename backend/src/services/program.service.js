@@ -25,7 +25,6 @@ const offeringFields = {
   price: "price",
   pricingUnit: "pricing_unit",
   meetingQuota: "meeting_quota",
-  isUnlimited: "is_unlimited",
   minStudents: "min_students",
   maxStudents: "max_students",
   sessionDurationMinutes: "session_duration_minutes",
@@ -70,7 +69,6 @@ const offeringSelect = `
     po.price,
     po.pricing_unit AS "pricingUnit",
     po.meeting_quota AS "meetingQuota",
-    po.is_unlimited AS "isUnlimited",
     po.min_students AS "minStudents",
     po.max_students AS "maxStudents",
     po.session_duration_minutes AS "sessionDurationMinutes",
@@ -82,6 +80,16 @@ const offeringSelect = `
   FROM program_offerings po
   INNER JOIN programs p ON p.id = po.program_id
 `;
+
+// ==========================================
+// ERROR HELPER
+// ==========================================
+
+function createServiceError(message, statusCode = 400) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
 
 // ==========================================
 // PROGRAM
@@ -98,7 +106,7 @@ export async function getAllPrograms({
   const values = [];
   let index = 1;
 
-  if (search) {
+  if (search.trim()) {
     conditions.push(`
       (
         program_name ILIKE $${index}
@@ -106,7 +114,7 @@ export async function getAllPrograms({
       )
     `);
 
-    values.push(`%${search}%`);
+    values.push(`%${search.trim()}%`);
     index++;
   }
 
@@ -175,9 +183,12 @@ export async function createProgram(data) {
     (key) => data[key] !== undefined,
   );
 
+  if (fields.length === 0) {
+    throw createServiceError("Data program tidak boleh kosong.");
+  }
+
   const columns = fields.map((key) => programFields[key]);
   const values = fields.map((key) => data[key]);
-
   const placeholders = fields.map((_, index) => `$${index + 1}`);
 
   const result = await pool.query(
@@ -194,12 +205,34 @@ export async function createProgram(data) {
 
 // Memperbarui program
 export async function updateProgram(id, data) {
+  const current = await getProgramById(id);
+
+  if (!current) {
+    return null;
+  }
+
   const fields = Object.keys(programFields).filter(
     (key) => data[key] !== undefined,
   );
 
   if (fields.length === 0) {
-    return getProgramById(id);
+    return current;
+  }
+
+  const mergedData = {
+    minStudents: current.minStudents,
+    maxStudents: current.maxStudents,
+    ...data,
+  };
+
+  if (
+    mergedData.minStudents != null &&
+    mergedData.maxStudents != null &&
+    mergedData.maxStudents < mergedData.minStudents
+  ) {
+    throw createServiceError(
+      "Maksimal siswa tidak boleh lebih kecil dari minimal siswa.",
+    );
   }
 
   const assignments = fields.map(
@@ -262,7 +295,7 @@ export async function getAllOfferingsByProgram(
   const values = [programId];
   let index = 2;
 
-  if (search) {
+  if (search.trim()) {
     conditions.push(`
       (
         po.offering_name ILIKE $${index}
@@ -272,7 +305,7 @@ export async function getAllOfferingsByProgram(
       )
     `);
 
-    values.push(`%${search}%`);
+    values.push(`%${search.trim()}%`);
     index++;
   }
 
@@ -334,7 +367,7 @@ export async function getActiveOfferingsByProgram(programId) {
   return result.rows;
 }
 
-// Mengambil seluruh offering aktif untuk katalog pendaftaran Parent
+// Mengambil seluruh offering aktif untuk katalog pendaftaran
 export async function getActiveOfferingsForParent() {
   const result = await pool.query(
     `
@@ -381,9 +414,7 @@ async function ensureProgramExists(programId) {
   );
 
   if (!result.rows[0]) {
-    const error = new Error("Program tidak ditemukan.");
-    error.statusCode = 404;
-    throw error;
+    throw createServiceError("Program tidak ditemukan.", 404);
   }
 
   return result.rows[0];
@@ -442,7 +473,7 @@ export async function getProgramSubjectsByProgram(programId) {
   return result.rows;
 }
 
-// Mengambil Subject yang belum terhubung ke Program
+// Mengambil Subject aktif yang belum terhubung ke Program
 export async function getAvailableProgramSubjects(
   programId,
   { search = "" } = {},
@@ -465,23 +496,23 @@ export async function getAvailableProgramSubjects(
 
   const result = await pool.query(
     `
-    SELECT
-      s.id,
-      s.subject_code AS "subjectCode",
-      s.subject_name AS "subjectName",
-      s.description,
-      s.is_active AS "isActive"
-    FROM subjects s
-    WHERE s.is_active = true
-      AND NOT EXISTS (
-        SELECT 1
-        FROM program_subjects ps
-        WHERE ps.program_id = $1
-          AND ps.subject_id = s.id
-      )
-      ${searchCondition}
-    ORDER BY s.subject_name ASC
-  `,
+      SELECT
+        s.id,
+        s.subject_code AS "subjectCode",
+        s.subject_name AS "subjectName",
+        s.description,
+        s.is_active AS "isActive"
+      FROM subjects s
+      WHERE s.is_active = true
+        AND NOT EXISTS (
+          SELECT 1
+          FROM program_subjects ps
+          WHERE ps.program_id = $1
+            AND ps.subject_id = s.id
+        )
+        ${searchCondition}
+      ORDER BY s.subject_name ASC
+    `,
     values,
   );
 
@@ -497,19 +528,20 @@ export async function addSubjectToProgram(
 
   const subjectResult = await pool.query(
     `
-    SELECT id
-    FROM subjects
-    WHERE id = $1
-      AND is_active = true
-    LIMIT 1
-  `,
+      SELECT id
+      FROM subjects
+      WHERE id = $1
+        AND is_active = true
+      LIMIT 1
+    `,
     [subjectId],
   );
 
   if (!subjectResult.rows[0]) {
-    const error = new Error("Subject tidak ditemukan.");
-    error.statusCode = 404;
-    throw error;
+    throw createServiceError(
+      "Subject tidak ditemukan atau sudah tidak aktif.",
+      404,
+    );
   }
 
   await pool.query(
@@ -562,9 +594,13 @@ export async function removeProgramSubject(programId, subjectId) {
   return result.rowCount > 0;
 }
 
+// ==========================================
+// OFFERING PRICING
+// ==========================================
+
 function normalizeOfferingPricing(data) {
-  // Tidak ada penyesuaian otomatis.
-  // Semua nilai mengikuti pilihan Admin.
+  // Tidak ada penyesuaian harga otomatis.
+  // Semua harga mengikuti pilihan Admin.
   return {
     ...data,
   };
@@ -591,43 +627,38 @@ async function validateOfferingRules(programId, data) {
   const program = programResult.rows[0];
 
   if (!program) {
-    const error = new Error("Program tidak ditemukan.");
-    error.statusCode = 404;
-    throw error;
+    throw createServiceError("Program tidak ditemukan.", 404);
   }
 
-  const { minStudents, maxStudents, isUnlimited, meetingQuota } = data;
+  const { minStudents, maxStudents, meetingQuota } = data;
 
   // ==========================================
   // VALIDASI JUMLAH SISWA
   // ==========================================
 
-  // Tidak membatasi jumlah siswa berdasarkan metode belajar.
-  // Hanya memastikan minimal tidak melebihi maksimal.
   if (minStudents != null && maxStudents != null && maxStudents < minStudents) {
-    const error = new Error(
+    throw createServiceError(
       "Maksimal siswa tidak boleh lebih kecil dari minimal siswa.",
     );
-    error.statusCode = 400;
-    throw error;
   }
 
   // ==========================================
   // VALIDASI KUOTA PERTEMUAN
   // ==========================================
 
-  if (isUnlimited === true && meetingQuota != null) {
-    const error = new Error(
-      "Offering tanpa batas pertemuan tidak boleh memiliki kuota pertemuan.",
+  if (!Number.isInteger(meetingQuota) || meetingQuota <= 0) {
+    throw createServiceError(
+      "Kuota pertemuan wajib berupa bilangan bulat lebih dari 0.",
     );
-    error.statusCode = 400;
-    throw error;
   }
 
   return program;
 }
 
-// Membuat offering
+// ==========================================
+// CREATE OFFERING
+// ==========================================
+
 export async function createOffering(programId, data) {
   const normalizedData = normalizeOfferingPricing(data);
 
@@ -637,15 +668,32 @@ export async function createOffering(programId, data) {
     (key) => normalizedData[key] !== undefined,
   );
 
-  const columns = ["program_id", ...fields.map((key) => offeringFields[key])];
+  if (fields.length === 0) {
+    throw createServiceError("Data Offering tidak boleh kosong.");
+  }
 
-  const values = [programId, ...fields.map((key) => normalizedData[key])];
+  const columns = [
+    "program_id",
+    ...fields.map((key) => offeringFields[key]),
+
+    // Kompatibilitas kolom database lama.
+    // Semua Offering baru selalu memiliki kuota tetap.
+    "is_unlimited",
+  ];
+
+  const values = [
+    programId,
+    ...fields.map((key) => normalizedData[key]),
+    false,
+  ];
 
   const placeholders = values.map((_, index) => `$${index + 1}`);
 
   const result = await pool.query(
     `
-      INSERT INTO program_offerings (${columns.join(", ")})
+      INSERT INTO program_offerings (
+        ${columns.join(", ")}
+      )
       VALUES (${placeholders.join(", ")})
       RETURNING id
     `,
@@ -655,7 +703,9 @@ export async function createOffering(programId, data) {
   return getOfferingById(result.rows[0].id);
 }
 
-// Memperbarui offering
+// ==========================================
+// UPDATE OFFERING
+// ==========================================
 
 export async function updateOffering(id, data) {
   const current = await getOfferingById(id);
@@ -664,13 +714,12 @@ export async function updateOffering(id, data) {
     return null;
   }
 
+  // Gabungkan data lama dengan perubahan baru.
+  // Berguna untuk validasi meskipun Admin hanya
+  // mengubah satu kolom.
   const mergedData = {
-    deliveryType: current.deliveryType,
-    learningMethod: current.learningMethod,
-    pricingUnit: current.pricingUnit,
     minStudents: current.minStudents,
     maxStudents: current.maxStudents,
-    isUnlimited: current.isUnlimited,
     meetingQuota: current.meetingQuota,
     ...data,
   };
@@ -680,12 +729,9 @@ export async function updateOffering(id, data) {
   await validateOfferingRules(current.programId, normalizedData);
 
   const fields = Object.keys(offeringFields).filter(
-    (key) =>
-      normalizedData[key] !== undefined &&
-      (data[key] !== undefined ||
-        (key === "pricingUnit" &&
-          normalizedData.pricingUnit !== current.pricingUnit)),
+    (key) => data[key] !== undefined,
   );
+
   if (fields.length === 0) {
     return current;
   }
@@ -695,6 +741,7 @@ export async function updateOffering(id, data) {
   );
 
   const values = fields.map((key) => normalizedData[key]);
+
   values.push(id);
 
   const result = await pool.query(
@@ -716,7 +763,10 @@ export async function updateOffering(id, data) {
   return getOfferingById(id);
 }
 
-// Mengubah status offering
+// ==========================================
+// UPDATE OFFERING STATUS
+// ==========================================
+
 export async function updateOfferingStatus(id, isActive) {
   const result = await pool.query(
     `

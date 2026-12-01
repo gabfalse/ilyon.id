@@ -25,6 +25,8 @@ import recruitmentRoutes from "./routes/recruitment.routes.js";
 
 import subjectRoutes from "./routes/subject.routes.js";
 import programRoutes from "./routes/program.routes.js";
+import reportsRoutes from "./routes/reports.routes.js";
+import financeRoutes from "./routes/finance.routes.js";
 
 import dashboardPublicRoutes from "./routes/dashboardPublic.routes.js";
 import sopRoutes from "./routes/sop.routes.js";
@@ -217,6 +219,9 @@ app.use("/api/branches", branchRoutes);
 
 app.use("/api/students", studentRoutes);
 
+// Reports
+app.use("/api/reports", reportsRoutes);
+
 // Harus sebelum parentRoutes
 app.use("/api/parents", editStudentRoutes);
 
@@ -237,6 +242,9 @@ app.use("/api/recruitment", recruitmentRoutes);
 // progam related
 app.use("/api/subjects", subjectRoutes);
 app.use("/api/programs", programRoutes);
+
+// Finance Management
+app.use("/api/finance", financeRoutes);
 
 // user related
 app.use("/api/public", dashboardPublicRoutes);

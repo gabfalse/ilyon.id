@@ -2,7 +2,11 @@ export function resolveActiveBranch(req, res, next) {
   try {
     const roles = Array.isArray(req.user?.roles) ? req.user.roles : [];
 
-    const isSuperAdmin = roles.some((role) => role?.roleCode === "super_admin");
+    const isSuperAdmin = roles.some((role) =>
+      typeof role === "string"
+        ? role === "super_admin"
+        : role?.roleCode === "super_admin",
+    );
 
     // Super Admin tidak dibatasi cabang aktif.
     if (isSuperAdmin) {

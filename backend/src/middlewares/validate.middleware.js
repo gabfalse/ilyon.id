@@ -24,14 +24,14 @@ export function validateRequest(schema, target = "body") {
     }
 
     // Simpan hasil parsing yang sudah tervalidasi.
-    // Params dan query tidak perlu ditulis ulang.
+    req.validated = {
+      ...req.validated,
+      [target]: result.data,
+    };
+
+    // Pertahankan body hasil parsing pada req.body.
     if (target === "body") {
       req.body = result.data;
-    } else {
-      req.validated = {
-        ...req.validated,
-        [target]: result.data,
-      };
     }
 
     return next();

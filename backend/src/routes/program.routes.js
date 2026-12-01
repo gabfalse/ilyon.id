@@ -69,11 +69,9 @@ const router = Router();
 
 // Semua endpoint wajib login
 router.use(authenticate);
-router.get(
-  "/parent/offerings",
-  requireRole("parent"),
-  getParentProgramOfferings,
-);
+// GET /api/programs/parent/offerings
+// Katalog Offering untuk akun pengguna yang ingin mendaftarkan anak
+router.get("/parent/offerings", requireRole("user"), getParentProgramOfferings);
 // ==========================================
 // READ ACCESS
 // Super Admin dan Branch Admin
@@ -85,7 +83,7 @@ router.get(
   "/:programId/offerings/active",
   requireRole("super_admin", "branch_admin"),
   getActiveProgramOfferings,
-); 
+);
 
 router.get(
   "/:programId/offerings",

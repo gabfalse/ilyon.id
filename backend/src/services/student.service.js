@@ -557,3 +557,161 @@ export async function getMyTutorStudentById(userId, studentId) {
 
   return result.rows[0] || null;
 }
+
+// ==========================================
+// ACADEMIC REPORT: STUDENT RECAP
+// ==========================================
+
+export async function getStudentAcademicReport({
+  search = "",
+  status,
+  primaryBranchId,
+  startDate,
+  endDate,
+  page = 1,
+  limit = 10,
+} = {}) {
+  // Filter dasar untuk ringkasan statistik.
+  const summaryConditions = ["s.deleted_at IS NULL"];
+  const summaryValues = [];
+  let summaryIndex = 1;
+
+  if (primaryBranchId) {
+    summaryConditions.push(`s.primary_branch_id = $${summaryIndex}`);
+    summaryValues.push(primaryBranchId);
+    summaryIndex++;
+  }
+
+  // Filter periode hanya berlaku pada jumlah siswa baru.
+  let newStudentCondition = "";
+
+  if (startDate) {
+    newStudentCondition += `
+      AND s.created_at >= $${summaryIndex}::date
+    `;
+    summaryValues.push(startDate);
+    summaryIndex++;
+  }
+
+  if (endDate) {
+    newStudentCondition += `
+      AND s.created_at < ($${summaryIndex}::date + INTERVAL '1 day')
+    `;
+    summaryValues.push(endDate);
+    summaryIndex++;
+  }
+
+  const summaryResult = await pool.query(
+    `
+      SELECT
+        COUNT(*)::int AS "totalStudents",
+
+        COUNT(*) FILTER (
+          WHERE s.status = 'active'
+        )::int AS "activeStudents",
+
+        COUNT(*) FILTER (
+          WHERE s.status = 'inactive'
+        )::int AS "inactiveStudents",
+
+        COUNT(*) FILTER (
+          WHERE s.status = 'graduated'
+        )::int AS "graduatedStudents",
+
+        COUNT(*) FILTER (
+          WHERE s.status = 'transferred'
+        )::int AS "transferredStudents",
+
+        COUNT(*) FILTER (
+          WHERE s.status = 'withdrawn'
+        )::int AS "withdrawnStudents",
+
+        COUNT(*) FILTER (
+          WHERE TRUE ${newStudentCondition}
+        )::int AS "newStudents"
+
+      FROM students s
+      WHERE ${summaryConditions.join(" AND ")}
+    `,
+    summaryValues,
+  );
+
+  // Filter untuk tabel.
+  const conditions = ["s.deleted_at IS NULL"];
+  const values = [];
+  let index = 1;
+
+  if (search) {
+    conditions.push(`
+      (
+        s.student_code ILIKE $${index}
+        OR s.full_name ILIKE $${index}
+        OR s.nickname ILIKE $${index}
+        OR s.school_name ILIKE $${index}
+      )
+    `);
+
+    values.push(`%${search}%`);
+    index++;
+  }
+
+  if (primaryBranchId) {
+    conditions.push(`s.primary_branch_id = $${index}`);
+    values.push(primaryBranchId);
+    index++;
+  }
+
+  if (status) {
+    conditions.push(`s.status = $${index}`);
+    values.push(status);
+    index++;
+  }
+
+  if (startDate) {
+    conditions.push(`s.created_at >= $${index}::date`);
+    values.push(startDate);
+    index++;
+  }
+
+  if (endDate) {
+    conditions.push(`s.created_at < ($${index}::date + INTERVAL '1 day')`);
+    values.push(endDate);
+    index++;
+  }
+
+  const whereClause = `WHERE ${conditions.join(" AND ")}`;
+  const offset = (page - 1) * limit;
+
+  const countResult = await pool.query(
+    `
+      SELECT COUNT(*)::int AS total
+      FROM students s
+      ${whereClause}
+    `,
+    values,
+  );
+
+  const dataResult = await pool.query(
+    `
+      ${studentSelect}
+      ${whereClause}
+      ORDER BY s.created_at DESC
+      LIMIT $${index}
+      OFFSET $${index + 1}
+    `,
+    [...values, limit, offset],
+  );
+
+  const total = countResult.rows[0].total;
+
+  return {
+    summary: summaryResult.rows[0],
+    data: dataResult.rows,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
+}

@@ -80,6 +80,23 @@ export const createEnrollmentContractSchema = z
       .min(1, "Minimal satu Enrollment harus dimasukkan ke Contract."),
   })
   .superRefine((data, ctx) => {
+    const contributionTotal = data.members.reduce(
+      (total, member) => total + member.contributionAmount,
+      0,
+    );
+
+    const contributionTotalInCents = Math.round(contributionTotal * 100);
+    const totalPriceInCents = Math.round(data.totalPrice * 100);
+
+    if (contributionTotalInCents !== totalPriceInCents) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Total kontribusi anggota harus sama dengan total harga Contract.",
+        path: ["members"],
+      });
+    }
+
     // ----------------------------------------
     // VALIDASI TANGGAL
     // ----------------------------------------
@@ -135,10 +152,20 @@ export const updateEnrollmentContractStatusSchema = z.object({
 // UPDATE CONTRACT MEMBER
 // ==========================================
 
-export const updateEnrollmentContractMemberSchema = z.object({
-  status: contractMemberStatus,
+export const updateEnrollmentContractMemberSchema = z
+  .object({
+    status: contractMemberStatus,
 
-  leftAt: dateSchema.nullable().optional(),
+    leftAt: dateSchema.nullable().optional(),
 
-  notes: z.string().trim().nullable().optional(),
-});
+    notes: z.string().trim().nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.status === "active" && data.leftAt != null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Anggota aktif tidak boleh memiliki tanggal keluar.",
+        path: ["leftAt"],
+      });
+    }
+  });

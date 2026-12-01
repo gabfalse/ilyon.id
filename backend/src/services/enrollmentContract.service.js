@@ -305,7 +305,25 @@ export async function getEnrollmentContractById(id) {
 // ==========================================
 
 async function validateContractEnrollments(client, members) {
+  if (!Array.isArray(members) || members.length === 0) {
+    throw createServiceError("Contract minimal harus memiliki satu anggota.");
+  }
+
   const enrollmentIds = members.map((member) => member.enrollmentId);
+
+  if (new Set(enrollmentIds).size !== enrollmentIds.length) {
+    throw createServiceError(
+      "Enrollment yang sama tidak boleh dimasukkan lebih dari satu kali.",
+    );
+  }
+
+  // Lanjutkan kode berikutnya...
+
+  if (new Set(enrollmentIds).size !== enrollmentIds.length) {
+    throw createServiceError(
+      "Enrollment yang sama tidak boleh dimasukkan lebih dari satu kali.",
+    );
+  }
 
   // ----------------------------------------
   // LOCK AND GET ENROLLMENTS
@@ -405,6 +423,24 @@ async function validateContractEnrollments(client, members) {
   }
 
   // ----------------------------------------
+  // VALIDATE FIXED MEETING QUOTA
+  // ----------------------------------------
+
+  const meetingQuota = Number(firstEnrollment.meetingQuota);
+
+  if (!Number.isInteger(meetingQuota) || meetingQuota <= 0) {
+    throw createServiceError(
+      "Offering belum memiliki kuota pertemuan tetap yang valid. Perbarui Offering terlebih dahulu.",
+    );
+  }
+
+  if (firstEnrollment.isUnlimited === true) {
+    throw createServiceError(
+      "Offering unlimited tidak dapat digunakan untuk membuat Contract. Gunakan Offering dengan kuota tetap.",
+    );
+  }
+
+  // ----------------------------------------
   // VALIDATE EXISTING ACTIVE MEMBERSHIP
   // ----------------------------------------
 
@@ -438,7 +474,10 @@ async function validateContractEnrollments(client, members) {
     enrollments,
     branchId: firstEnrollment.branchId,
     offeringId: firstEnrollment.offeringId,
-    offering: firstEnrollment,
+    offering: {
+      ...firstEnrollment,
+      meetingQuota,
+    },
   };
 }
 
@@ -583,6 +622,23 @@ export async function createEnrollmentContract(data, auditContext = {}) {
 
     const contractId = contractResult.rows[0].id;
 
+    // ----------------------------------------
+    // CREATE CONTRACT QUOTA
+    // ----------------------------------------
+
+    await client.query(
+      `
+    INSERT INTO enrollment_contract_quotas (
+      contract_id,
+      initial_quota,
+      remaining_quota,
+      is_unlimited,
+      quota_type
+    )
+    VALUES ($1, $2, $2, false, 'limited')
+  `,
+      [contractId, offering.meetingQuota],
+    );
     // ----------------------------------------
     // INSERT CONTRACT MEMBERS
     // ----------------------------------------
