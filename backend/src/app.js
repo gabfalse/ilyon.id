@@ -4,7 +4,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
-import { AppError } from "./utils/AppError.js";
+import { AppError } from "./utils/appError.js";
 import { pool } from "./config/database.js";
 import authRoutes from "./routes/auth.routes.js";
 import userManagementRoutes from "./routes/userManagement.routes.js";
