@@ -7,6 +7,7 @@ import BranchAdminDashboard from "../Pages/BranchAdmin/Dashboard";
 import SubjectPage from "../Pages/Admin/Subjects/SubjectPage";
 import ParentStudentClaimsPage from "../Pages/Admin/Parents/ParentStudentClaimsPage";
 import StudentProfileChangeRequestsPage from "../Pages/Admin/Students/StudentProfileChangeRequestsPage";
+import FinanceDashboard from "../Pages/Admin/Finance/FinanceDashboard";
 
 export default function BranchRoutes() {
   return (
@@ -26,6 +27,9 @@ export default function BranchRoutes() {
             path="student-profile-change-requests"
             element={<StudentProfileChangeRequestsPage />}
           />
+
+          {/* Finance */}
+          <Route path="finance" element={<FinanceDashboard />} />
 
           <Route path="subjects" element={<SubjectPage />} />
         </Route>

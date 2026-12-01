@@ -24,10 +24,13 @@ import UserManagementPage from "../Pages/Admin/UserManagement/UserManagementPage
 
 import ProgramPage from "../Pages/Admin/Programs/ProgramPage";
 import SubjectPage from "../Pages/Admin/Subjects/SubjectPage";
+import AcademicReportPage from "../Pages/Admin/Reports/AcademicReportPage";
 
 import SopManagement from "../Pages/Admin/SOP/SopManagement";
 import SopCategoryManagement from "../Pages/Admin/SOP/SopCategoryManagement";
 import SopDetail from "../Pages/Admin/SOP/SopDetail";
+
+import FinanceDashboard from "../Pages/Admin/Finance/FinanceDashboard";
 
 // ==========================================
 // ADMIN ROUTES
@@ -42,6 +45,9 @@ export default function AdminRoutes() {
 
           {/* Dashboard */}
           <Route path="dashboard" element={<Dashboard />} />
+
+          {/* Academic Reports */}
+          <Route path="reports/academic" element={<AcademicReportPage />} />
 
           {/* Branches */}
           <Route path="branches" element={<BranchPage />} />
@@ -99,6 +105,9 @@ export default function AdminRoutes() {
           <Route path="sop-categories" element={<SopCategoryManagement />} />
 
           <Route path="sop-management/:id" element={<SopDetail />} />
+
+          {/* Finance */}
+          <Route path="finance" element={<FinanceDashboard />} />
         </Route>
       </Route>
 

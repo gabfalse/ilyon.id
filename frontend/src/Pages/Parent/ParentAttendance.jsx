@@ -228,12 +228,7 @@ export default function ParentAttendance() {
 
           <button
             type="button"
-            onClick={() => {
-              loadChildren();
-              if (selectedStudentId) {
-                loadAttendance(selectedStudentId);
-              }
-            }}
+            onClick={loadChildren}
             disabled={loadingChildren || loadingAttendance}
             className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
           >
