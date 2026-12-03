@@ -327,7 +327,7 @@ export default function Home() {
       </section>
 
       {/* ====================================== */}
-      {/* PROFILE */}
+      {/* PROFILE LEMBAGA */}
       {/* ====================================== */}
 
       <section className="bg-[#FCFAF5] px-5 py-16 sm:px-6 sm:py-24 lg:px-8">
