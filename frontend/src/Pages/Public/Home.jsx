@@ -314,9 +314,7 @@ export default function Home() {
             </div>
 
             <div>
-              <h3 className="text-sm font-bold">
-                Informasi pendaftaran peserta didik
-              </h3>
+              <h3 className="text-sm font-bold">Informasi pendaftaran siswa</h3>
               <p className="mt-1 text-xs leading-6 text-gray-500 sm:text-sm">
                 Orang tua dapat membuat akun terlebih dahulu, untuk mendaftarkan
                 anak.
