@@ -16,6 +16,7 @@ export async function getFinanceDashboardController(req, res, next) {
     const { period = "this_month", startDate, endDate } = req.validated.query;
 
     const dashboard = await getFinanceDashboard({
+      organizationId: req.organization?.id ?? null,
       branchId: req.activeBranchId ?? null,
       period,
       startDate,
@@ -48,6 +49,7 @@ export async function getIncomeTransactionsController(req, res, next) {
     } = req.validated.query;
 
     const result = await getIncomeTransactions({
+      organizationId: req.organization?.id ?? null,
       branchId: req.activeBranchId ?? null,
       categoryId,
       status,
@@ -78,6 +80,7 @@ export async function getIncomeTransactionDetailController(req, res, next) {
 
     const transaction = await getIncomeTransactionById({
       id,
+      organizationId: req.organization?.id ?? null,
       branchId: req.activeBranchId ?? null,
     });
 
@@ -115,13 +118,9 @@ export async function createIncomeTransactionController(req, res, next) {
       notes,
     } = req.validated.body;
 
-    const isSuperAdmin = (req.user?.roles || []).some((role) =>
-      typeof role === "string"
-        ? role === "super_admin"
-        : role?.roleCode === "super_admin",
-    );
-
-    const branchId = isSuperAdmin ? requestedBranchId : req.activeBranchId;
+    // Admin organisasi memilih cabang.
+    // Admin cabang hanya boleh menggunakan cabang aktifnya.
+    const branchId = req.organization ? requestedBranchId : req.activeBranchId;
 
     if (!branchId) {
       return res.status(400).json({
@@ -131,6 +130,7 @@ export async function createIncomeTransactionController(req, res, next) {
     }
 
     const transaction = await createIncomeTransaction({
+      organizationId: req.organization?.id ?? null,
       branchId,
       categoryId,
       incomeDate,
@@ -190,6 +190,7 @@ export async function updateIncomeTransactionController(req, res, next) {
 
     const transaction = await updateIncomeTransaction({
       id,
+      organizationId: req.organization?.id ?? null,
       branchId: req.activeBranchId ?? null,
       categoryId,
       incomeDate,

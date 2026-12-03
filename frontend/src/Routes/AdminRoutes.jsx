@@ -32,6 +32,8 @@ import SopDetail from "../Pages/Admin/SOP/SopDetail";
 
 import FinanceDashboard from "../Pages/Admin/Finance/FinanceDashboard";
 
+import OrganizationSettings from "../Pages/Admin/OrganizationSettings";
+
 // ==========================================
 // ADMIN ROUTES
 // ==========================================
@@ -108,6 +110,11 @@ export default function AdminRoutes() {
 
           {/* Finance */}
           <Route path="finance" element={<FinanceDashboard />} />
+          {/* Organization Settings */}
+          <Route
+            path="organization-settings"
+            element={<OrganizationSettings />}
+          />
         </Route>
       </Route>
 

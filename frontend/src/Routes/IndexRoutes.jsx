@@ -2,10 +2,12 @@ import { BrowserRouter, useRoutes } from "react-router-dom";
 
 import PublicRoutes from "./PublicRoutes";
 import AuthRoutes from "./AuthRoutes";
+import PlatformRoutes from "./PlatformRoutes";
 import AdminRoutes from "./AdminRoutes";
 import BranchRoutes from "./BranchRoutes";
 import TutorRoutes from "./TutorRoutes";
 import UserRoutes from "./UserRoutes";
+import MitraRoutes from "./MitraRoutes";
 
 import Unauthorized from "../Pages/Unauthorized";
 import NotFound from "../Pages/NotFound";
@@ -18,7 +20,13 @@ function RouteList() {
       element: <AuthRoutes />,
     },
 
-    // Halaman khusus Super Admin
+    // Halaman khusus Administrator Platform
+    {
+      path: "/platform/*",
+      element: <PlatformRoutes />,
+    },
+
+    // Halaman khusus Super Admin Organisasi
     {
       path: "/admin/*",
       element: <AdminRoutes />,
@@ -52,6 +60,11 @@ function RouteList() {
     {
       path: "/*",
       element: <PublicRoutes />,
+    },
+    // Halaman Mita
+    {
+      path: "/mitra/*",
+      element: <MitraRoutes />,
     },
 
     // Halaman tidak ditemukan

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../Contexts/AuthContext";
+import OrganizationSwitcher from "../Components/OrganizationSwitcher";
 
 const ROLE_CONFIG = {
   super_admin: {
@@ -36,7 +37,11 @@ const ROLE_CONFIG = {
       { label: "Laporan", path: "/admin/reports/academic", icon: "▥" },
       { label: "SOP Management", path: "/admin/sop-management", icon: "▤" },
       { label: "Kategori SOP", path: "/admin/sop-categories", icon: "▦" },
-      { label: "Pengaturan", disabled: true, icon: "⚙" },
+      {
+        label: "Pengaturan Organisasi",
+        path: "/admin/organization-settings",
+        icon: "⚙",
+      },
     ],
   },
 
@@ -176,6 +181,7 @@ export default function DashboardLayout() {
         />
       )}
 
+      {/* SIDEBAR */}
       <aside
         className={`
           fixed inset-y-0 left-0 z-50 flex w-[260px]
@@ -185,6 +191,7 @@ export default function DashboardLayout() {
           ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
         `}
       >
+        {/* LOGO */}
         <div className="flex h-20 items-center justify-between border-b border-gray-100 px-6">
           <div className="flex items-center gap-3">
             <img
@@ -210,11 +217,13 @@ export default function DashboardLayout() {
           </button>
         </div>
 
+        {/* ROLE INFO */}
         <div className="mx-4 mt-5 rounded-xl bg-[#EAF5F3] p-3">
           <p className="text-xs text-[#529F93]">Anda masuk sebagai</p>
           <p className="mt-1 font-bold text-[#35485E]">{config.label}</p>
         </div>
 
+        {/* NAVIGATION */}
         <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-5">
           <p className="mb-3 px-3 text-xs font-bold uppercase tracking-wider text-gray-400">
             Menu Utama
@@ -251,6 +260,7 @@ export default function DashboardLayout() {
           ))}
         </nav>
 
+        {/* USER PROFILE & LOGOUT */}
         <div className="border-t border-gray-100 p-4">
           <div className="mb-3 flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F8E8C3] font-bold text-[#9A7DB0]">
@@ -277,9 +287,11 @@ export default function DashboardLayout() {
         </div>
       </aside>
 
+      {/* MAIN CONTENT */}
       <div className="min-h-screen lg:pl-[260px]">
+        {/* MAIN HEADER */}
         <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-gray-100 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
               className="rounded-lg p-2 text-xl hover:bg-gray-100 lg:hidden"
@@ -288,26 +300,32 @@ export default function DashboardLayout() {
               ☰
             </button>
 
-            <div>
-              <p className="text-sm font-bold text-[#35485E]">Ilyon Academy</p>
-              <p className="text-xs text-gray-400">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-[#35485E]">
+                Ilyon Academy
+              </p>
+              <p className="truncate text-xs text-gray-400">
                 Sistem Manajemen Pembelajaran
               </p>
             </div>
           </div>
 
+          {/* ORGANIZATION SWITCHER & USER */}
           <div className="flex items-center gap-3">
+            <OrganizationSwitcher />
+
             <div className="hidden text-right sm:block">
               <p className="text-sm font-bold">{userName}</p>
               <p className="text-xs text-gray-400">{config.label}</p>
             </div>
 
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#EAF5F3] font-bold text-[#529F93]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF5F3] font-bold text-[#529F93]">
               {config.initial}
             </div>
           </div>
         </header>
 
+        {/* PAGE CONTENT */}
         <main className="p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>

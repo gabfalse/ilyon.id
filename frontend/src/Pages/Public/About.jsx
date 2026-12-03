@@ -140,7 +140,7 @@ export default function About() {
                   <img
                     src="/ilyon.png"
                     alt="Logo Ilyon Academy"
-                    className="h-50 w-50 mt-10 object-contain"
+                    className="h-35 w-35 object-contain"
                   />
                 </div>
 

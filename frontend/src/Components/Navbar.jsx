@@ -160,7 +160,7 @@ export default function Navbar() {
           <img
             src="/ilyon.png"
             alt="Ilyon Academy"
-            className="h-15 w-15 mt-4 object-contain"
+            className="h-15 w-15 object-contain"
           />
 
           <div className="leading-tight">

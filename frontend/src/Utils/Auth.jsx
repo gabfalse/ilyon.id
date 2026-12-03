@@ -8,6 +8,7 @@
 // ==========================================
 
 export const USER_ROLES = {
+  PLATFORM_ADMIN: "platform_admin",
   SUPER_ADMIN: "super_admin",
   BRANCH_ADMIN: "branch_admin",
   TUTOR: "tutor",
@@ -16,6 +17,7 @@ export const USER_ROLES = {
 };
 
 export const ROLE_DASHBOARDS = {
+  platform_admin: "/platform/dashboard",
   super_admin: "/admin/dashboard",
   branch_admin: "/branch/dashboard",
   tutor: "/tutor/dashboard",
@@ -32,6 +34,7 @@ export const ROLE_LABELS = {
 };
 
 const ROLE_PRIORITY = [
+  "platform_admin",
   "super_admin",
   "branch_admin",
   "tutor",

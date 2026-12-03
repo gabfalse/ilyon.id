@@ -32,7 +32,12 @@ export async function authenticate(req, res, next) {
       fullName: session.full_name,
       sessionId: session.session_id,
       isActive: session.is_active,
+
+      // ROLE APLIKASI
       roles: session.roles || [],
+
+      // ORGANIZATION MEMBERSHIPS
+      organizations: session.organizations || [],
     };
 
     return next();
@@ -55,9 +60,15 @@ export function requireRole(...allowedRoles) {
         });
       }
 
-      const userRoles = (req.user.roles || []).map((role) =>
-        typeof role === "string" ? role : role.roleCode,
-      );
+      const userRoles = (req.user.roles || [])
+        .map((role) => {
+          if (typeof role === "string") {
+            return role;
+          }
+
+          return role?.roleCode || role?.role_code || role?.code || null;
+        })
+        .filter(Boolean);
 
       const hasAccess = allowedRoles.some((role) => userRoles.includes(role));
 

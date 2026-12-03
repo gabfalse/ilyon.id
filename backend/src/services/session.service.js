@@ -38,7 +38,7 @@ export async function createSession(userId, token, metadata = {}, db = pool) {
 
 // ==========================================
 // MEMERIKSA SESSION DAN MENGAMBIL DATA USER
-// TERMASUK ROLE DAN CABANG
+// TERMASUK ROLE, CABANG, DAN ORGANISASI
 // ==========================================
 
 export async function getSessionByToken(token) {
@@ -55,19 +55,47 @@ export async function getSessionByToken(token) {
       u.full_name,
       u.is_active,
 
+      -- ======================================
+      -- USER ROLES
+      -- ======================================
+
       COALESCE(
         jsonb_agg(
-          jsonb_build_object(
+          DISTINCT jsonb_build_object(
             'roleCode', r.role_code,
             'roleName', r.role_name,
             'branchId', b.id,
             'branchCode', b.branch_code,
             'branchName', b.branch_name
           )
-          ORDER BY r.role_code, b.branch_name
         ) FILTER (WHERE r.id IS NOT NULL),
         '[]'::jsonb
-      ) AS roles
+      ) AS roles,
+
+      -- ======================================
+      -- ORGANIZATION MEMBERSHIPS
+      -- ======================================
+
+      COALESCE(
+        (
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'organizationId', o.id,
+              'organizationName', o.name,
+              'organizationSlug', o.slug,
+              'membershipRole', om.membership_role
+            )
+            ORDER BY o.name
+          )
+          FROM organization_members om
+          INNER JOIN organizations o
+            ON o.id = om.organization_id
+          WHERE om.user_id = u.id
+            AND om.is_active = TRUE
+            AND o.is_active = TRUE
+        ),
+        '[]'::jsonb
+      ) AS organizations
 
     FROM user_sessions s
 

@@ -10,8 +10,7 @@ import {
 } from "../controllers/finance.controller.js";
 
 import { authenticate } from "../middlewares/auth.middleware.js";
-import { requireRole } from "../middlewares/role.middleware.js";
-import { resolveActiveBranch } from "../middlewares/activeBranch.middleware.js";
+import { requireFinanceAccess } from "../middlewares/financeAccess.middleware.js";
 import { validateRequest } from "../middlewares/validate.middleware.js";
 
 import {
@@ -33,8 +32,7 @@ const router = Router();
 // ==========================================
 
 router.use(authenticate);
-router.use(requireRole("super_admin", "branch_admin"));
-router.use(resolveActiveBranch);
+router.use(requireFinanceAccess);
 
 // ==========================================
 // FINANCE DASHBOARD

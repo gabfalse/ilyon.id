@@ -31,6 +31,8 @@ import financeRoutes from "./routes/finance.routes.js";
 import dashboardPublicRoutes from "./routes/dashboardPublic.routes.js";
 import sopRoutes from "./routes/sop.routes.js";
 
+import organizationRoutes from "./routes/organization.routes.js";
+import platformRoutes from "./routes/platform.routes.js";
 // ==========================================
 // 1. VALIDASI ENVIRONMENT
 // ==========================================
@@ -108,6 +110,7 @@ app.use(
       "Authorization",
       "X-CSRF-Token",
       "X-Active-Branch-Id",
+      "X-Organization-Id",
     ],
 
     optionsSuccessStatus: 204,
@@ -212,6 +215,8 @@ app.get("/api/health/database", async (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/user-management", userManagementRoutes);
 app.use("/api/branches", branchRoutes);
+app.use("/api/organization", organizationRoutes);
+app.use("/api/platform", platformRoutes);
 
 // ==========================================
 // Student Related

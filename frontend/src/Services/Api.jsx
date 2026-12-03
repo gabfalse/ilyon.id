@@ -16,6 +16,19 @@ export function setActiveBranchId(branchId) {
 }
 
 // ==========================================
+// ACTIVE ORGANIZATION CONTEXT
+// ==========================================
+
+let activeOrganizationId = null;
+
+export function setActiveOrganizationId(organizationId) {
+  activeOrganizationId =
+    typeof organizationId === "string" && organizationId.trim()
+      ? organizationId.trim()
+      : null;
+}
+
+// ==========================================
 // PARSE API RESPONSE
 // ==========================================
 
@@ -66,7 +79,12 @@ export async function apiRequest(endpoint, options = {}) {
   } else {
     delete headers["X-Active-Branch-Id"];
   }
-
+  // Kirim konteks organisasi aktif jika tersedia.
+  if (activeOrganizationId) {
+    headers["X-Organization-Id"] = activeOrganizationId;
+  } else {
+    delete headers["X-Organization-Id"];
+  }
   const isFormData = options.body instanceof FormData;
 
   if (options.body && !isFormData) {

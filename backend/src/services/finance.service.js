@@ -18,10 +18,102 @@ const VALID_PERIODS = [
 ];
 
 // ==========================================
+// DATE HELPERS
+// ==========================================
+
+function addDays(date, days) {
+  const dateString =
+    date instanceof Date
+      ? date.toISOString().slice(0, 10)
+      : String(date).slice(0, 10);
+
+  const [year, month, day] = dateString.split("-").map(Number);
+
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day)
+  ) {
+    throw new Error(`Tanggal tidak valid pada addDays: ${String(date)}`);
+  }
+
+  const result = new Date(Date.UTC(year, month - 1, day));
+
+  result.setUTCDate(result.getUTCDate() + days);
+
+  return result.toISOString().slice(0, 10);
+}
+
+function addMonths(date, months) {
+  const [year, month, day] = String(date).slice(0, 10).split("-").map(Number);
+
+  const targetDate = new Date(Date.UTC(year, month - 1 + months, 1));
+
+  const targetYear = targetDate.getUTCFullYear();
+  const targetMonth = targetDate.getUTCMonth();
+
+  const lastDay = new Date(
+    Date.UTC(targetYear, targetMonth + 1, 0),
+  ).getUTCDate();
+
+  const safeDay = Math.min(day, lastDay);
+
+  return [
+    targetYear,
+    String(targetMonth + 1).padStart(2, "0"),
+    String(safeDay).padStart(2, "0"),
+  ].join("-");
+}
+
+/**
+ * Membuat filter akses data berdasarkan organisasi dan/atau cabang.
+ *
+ * organizationId:
+ *   Membatasi data ke seluruh cabang dalam satu organisasi.
+ *
+ * branchId:
+ *   Membatasi data ke satu cabang tertentu.
+ *
+ * values:
+ *   Array parameter query PostgreSQL yang sedang disusun.
+ *
+ * alias:
+ *   Alias tabel transaksi yang memiliki branch_id.
+ */
+function addFinanceScope(
+  filters,
+  values,
+  { organizationId = null, branchId = null } = {},
+  alias,
+) {
+  if (branchId) {
+    values.push(branchId);
+    filters.push(`${alias}.branch_id = $${values.length}`);
+  }
+
+  if (organizationId) {
+    values.push(organizationId);
+
+    filters.push(`
+      EXISTS (
+        SELECT 1
+        FROM branches finance_scope_branch
+        WHERE finance_scope_branch.id = ${alias}.branch_id
+          AND finance_scope_branch.organization_id = $${values.length}
+          AND finance_scope_branch.is_active = TRUE
+      )
+    `);
+  }
+
+  return filters;
+}
+
+// ==========================================
 // FINANCE DASHBOARD
 // ==========================================
 
 export async function getFinanceDashboard({
+  organizationId = null,
   branchId = null,
   period = "this_month",
   startDate,
@@ -35,323 +127,260 @@ export async function getFinanceDashboard({
     throw new Error("Rentang tanggal custom tidak valid.");
   }
 
-  // ------------------------------------------
-  // 1. RESOLVE DATE RANGE
-  // ------------------------------------------
-
-  const dateResult = await pool.query(
-    `
-      SELECT
-        (NOW() AT TIME ZONE $1)::date AS today,
-        DATE_TRUNC(
-          'week',
-          NOW() AT TIME ZONE $1
-        )::date AS week_start,
-        DATE_TRUNC(
-          'month',
-          NOW() AT TIME ZONE $1
-        )::date AS month_start,
-        DATE_TRUNC(
-          'year',
-          NOW() AT TIME ZONE $1
-        )::date AS year_start
-    `,
-    [FINANCE_TIMEZONE],
-  );
+  const dateRow = dateResult.rows[0];
 
   const {
     today,
     week_start: weekStart,
     month_start: monthStart,
     year_start: yearStart,
-  } = dateResult.rows[0];
+  } = dateRow;
 
-  let rangeStart = null;
-  let rangeEnd = null;
+  // ------------------------------------------
+  // 2. BUILD SCOPE FILTERS
+  // ------------------------------------------
 
-  switch (period) {
-    case "today":
-      rangeStart = today;
-      rangeEnd = today;
-      break;
+  function buildScope(alias, initialValues = []) {
+    const values = [...initialValues];
+    const filters = [];
 
-    case "this_week":
-      rangeStart = weekStart;
-      rangeEnd = await addDays(weekStart, 6);
-      break;
+    addFinanceScope(filters, values, { organizationId, branchId }, alias);
 
-    case "this_month":
-      rangeStart = monthStart;
-      rangeEnd = await addMonths(monthStart, 1);
-      rangeEnd = await addDays(rangeEnd, -1);
-      break;
-
-    case "last_month":
-      rangeEnd = await addDays(monthStart, -1);
-      rangeStart = await addMonths(monthStart, -1);
-      break;
-
-    case "this_year":
-      rangeStart = yearStart;
-      rangeEnd = await addDays(await addMonths(yearStart, 12), -1);
-      break;
-
-    case "custom":
-      rangeStart = startDate;
-      rangeEnd = endDate;
-      break;
-
-    case "all_time":
-      break;
+    return {
+      values,
+      filter: filters.length ? `AND ${filters.join(" AND ")}` : "",
+    };
   }
 
   // ------------------------------------------
-  // 2. BUILD FILTERS
+  // 3. VERIFIED PAYMENTS
   // ------------------------------------------
 
-  const branchFilter = branchId ? "AND branch_id = $1" : "";
-
-  const branchValues = branchId ? [branchId] : [];
-
-  const paymentValues = [...branchValues, FINANCE_TIMEZONE];
-
+  const paymentScope = buildScope("p", [FINANCE_TIMEZONE]);
   let paymentPeriodFilter = "";
 
   if (rangeStart && rangeEnd) {
+    paymentScope.values.push(rangeStart, rangeEnd);
+
     paymentPeriodFilter = `
-      AND paid_at AT TIME ZONE $${paymentValues.length}
-        >= $${paymentValues.length + 1}::date
-      AND paid_at AT TIME ZONE $${paymentValues.length}
-        < ($${paymentValues.length + 2}::date + INTERVAL '1 day')
+      AND (p.paid_at AT TIME ZONE $1) >= $${paymentScope.values.length - 1}::date
+      AND (p.paid_at AT TIME ZONE $1) < ($${paymentScope.values.length}::date + INTERVAL '1 day')
     `;
-
-    paymentValues.push(rangeStart, rangeEnd);
   }
-
-  const expenseValues = [...branchValues];
-
-  let expensePeriodFilter = "";
-
-  if (rangeStart && rangeEnd) {
-    expensePeriodFilter = `
-      AND expense_date >= $${expenseValues.length + 1}::date
-      AND expense_date <= $${expenseValues.length + 2}::date
-    `;
-
-    expenseValues.push(rangeStart, rangeEnd);
-  }
-
-  const invoiceValues = [...branchValues];
-
-  let invoicePeriodFilter = "";
-
-  if (rangeStart && rangeEnd) {
-    invoicePeriodFilter = `
-      AND issue_date >= $${invoiceValues.length + 1}::date
-      AND issue_date <= $${invoiceValues.length + 2}::date
-    `;
-
-    invoiceValues.push(rangeStart, rangeEnd);
-  }
-
-  // ------------------------------------------
-  // 3. VERIFIED INCOME
-  // ------------------------------------------
 
   const paymentResult = await pool.query(
     `
       SELECT
-        COALESCE(SUM(amount), 0) AS total,
+        COALESCE(SUM(p.amount), 0) AS total,
         COUNT(*)::int AS count
-
-      FROM payments
-
-      WHERE status = 'verified'
-        ${branchFilter}
+      FROM payments p
+      WHERE p.status = 'verified'
+        ${paymentScope.filter}
         ${paymentPeriodFilter}
     `,
-    paymentValues,
+    paymentScope.values,
   );
 
   // ------------------------------------------
-  // 3B. APPROVED MANUAL INCOME
+  // 4. APPROVED MANUAL INCOME
   // ------------------------------------------
 
-  const manualIncomeValues = [...branchValues];
-
+  const manualIncomeScope = buildScope("i");
   let manualIncomePeriodFilter = "";
 
   if (rangeStart && rangeEnd) {
-    manualIncomePeriodFilter = `
-      AND income_date >= $${manualIncomeValues.length + 1}::date
-      AND income_date <= $${manualIncomeValues.length + 2}::date
-    `;
+    manualIncomeScope.values.push(rangeStart, rangeEnd);
 
-    manualIncomeValues.push(rangeStart, rangeEnd);
+    manualIncomePeriodFilter = `
+      AND i.income_date >= $${manualIncomeScope.values.length - 1}::date
+      AND i.income_date <= $${manualIncomeScope.values.length}::date
+    `;
   }
 
   const manualIncomeResult = await pool.query(
     `
       SELECT
-        COALESCE(SUM(amount), 0) AS total,
+        COALESCE(SUM(i.amount), 0) AS total,
         COUNT(*)::int AS count
-
-      FROM income_transactions
-
-      WHERE status = 'approved'
-        ${branchFilter}
+      FROM income_transactions i
+      WHERE i.status = 'approved'
+        ${manualIncomeScope.filter}
         ${manualIncomePeriodFilter}
     `,
-    manualIncomeValues,
+    manualIncomeScope.values,
   );
 
   // ------------------------------------------
-  // 4. APPROVED EXPENSES
+  // 5. APPROVED EXPENSES
   // ------------------------------------------
+
+  const expenseScope = buildScope("e");
+  let expensePeriodFilter = "";
+
+  if (rangeStart && rangeEnd) {
+    expenseScope.values.push(rangeStart, rangeEnd);
+
+    expensePeriodFilter = `
+      AND e.expense_date >= $${expenseScope.values.length - 1}::date
+      AND e.expense_date <= $${expenseScope.values.length}::date
+    `;
+  }
 
   const expenseResult = await pool.query(
     `
       SELECT
-        COALESCE(SUM(amount), 0) AS total,
+        COALESCE(SUM(e.amount), 0) AS total,
         COUNT(*)::int AS count
-
-      FROM expenses
-
-      WHERE status = 'approved'
-        ${branchFilter}
+      FROM expenses e
+      WHERE e.status = 'approved'
+        ${expenseScope.filter}
         ${expensePeriodFilter}
     `,
-    expenseValues,
+    expenseScope.values,
   );
 
   // ------------------------------------------
-  // 5. ISSUED INVOICES
+  // 6. ISSUED INVOICES
   // ------------------------------------------
+
+  const invoiceScope = buildScope("inv");
+  let invoicePeriodFilter = "";
+
+  if (rangeStart && rangeEnd) {
+    invoiceScope.values.push(rangeStart, rangeEnd);
+
+    invoicePeriodFilter = `
+      AND inv.issue_date >= $${invoiceScope.values.length - 1}::date
+      AND inv.issue_date <= $${invoiceScope.values.length}::date
+    `;
+  }
 
   const invoiceResult = await pool.query(
     `
       SELECT
         COUNT(*)::int AS count,
-        COALESCE(SUM(total_amount), 0) AS total
-
-      FROM invoices
-
-      WHERE status NOT IN ('draft', 'cancelled')
-        ${branchFilter}
+        COALESCE(SUM(inv.total_amount), 0) AS total
+      FROM invoices inv
+      WHERE inv.status NOT IN ('draft', 'cancelled')
+        ${invoiceScope.filter}
         ${invoicePeriodFilter}
     `,
-    invoiceValues,
+    invoiceScope.values,
   );
 
   // ------------------------------------------
-  // 6. CURRENT RECEIVABLES
+  // 7. CURRENT RECEIVABLES
   // ------------------------------------------
 
-  const receivableValues = [...branchValues, FINANCE_TIMEZONE];
+  const receivableScope = buildScope("r", [FINANCE_TIMEZONE]);
 
   const receivableResult = await pool.query(
     `
       SELECT
         COALESCE(
-          SUM(total_amount - paid_amount),
+          SUM(r.total_amount - r.paid_amount),
           0
         ) AS total,
 
         COALESCE(
-          SUM(total_amount - paid_amount) FILTER (
-            WHERE due_date < (
-              NOW() AT TIME ZONE $${branchId ? 2 : 1}
-            )::date
+          SUM(r.total_amount - r.paid_amount) FILTER (
+            WHERE r.due_date < (NOW() AT TIME ZONE $1)::date
           ),
           0
         ) AS overdue,
 
         COUNT(*) FILTER (
-          WHERE due_date < (
-            NOW() AT TIME ZONE $${branchId ? 2 : 1}
-          )::date
+          WHERE r.due_date < (NOW() AT TIME ZONE $1)::date
         )::int AS "overdueCount"
 
-      FROM invoices
-
-      WHERE status IN ('unpaid', 'partial', 'overdue')
-        AND total_amount > paid_amount
-        ${branchFilter}
+      FROM invoices r
+      WHERE r.status IN ('unpaid', 'partial', 'overdue')
+        AND r.total_amount > r.paid_amount
+        ${receivableScope.filter}
     `,
-    receivableValues,
+    receivableScope.values,
   );
 
   // ------------------------------------------
-  // 7. TRENDS
+  // 8. TRENDS
   // ------------------------------------------
 
-  const trendValues = branchId
-    ? [branchId, FINANCE_TIMEZONE]
-    : [FINANCE_TIMEZONE];
+  const trendValues = [FINANCE_TIMEZONE];
+
+  const paymentTrendFilters = [];
+  addFinanceScope(
+    paymentTrendFilters,
+    trendValues,
+    { organizationId, branchId },
+    "p",
+  );
+
+  const incomeTrendFilters = [];
+  addFinanceScope(
+    incomeTrendFilters,
+    trendValues,
+    { organizationId, branchId },
+    "i",
+  );
+
+  const expenseTrendFilters = [];
+  addFinanceScope(
+    expenseTrendFilters,
+    trendValues,
+    { organizationId, branchId },
+    "e",
+  );
 
   let trendDateFilter = "";
 
   if (rangeStart && rangeEnd) {
-    trendDateFilter = `
-      AND transaction_date >= $${trendValues.length + 1}::date
-      AND transaction_date <= $${trendValues.length + 2}::date
-    `;
-
     trendValues.push(rangeStart, rangeEnd);
+
+    trendDateFilter = `
+      AND transaction_date >= $${trendValues.length - 1}::date
+      AND transaction_date <= $${trendValues.length}::date
+    `;
   }
 
   const trendResult = await pool.query(
     `
       WITH transactions AS (
         SELECT
-          (paid_at AT TIME ZONE $${branchId ? 2 : 1})::date
-            AS transaction_date,
-          amount AS income,
+          (p.paid_at AT TIME ZONE $1)::date AS transaction_date,
+          p.amount AS income,
           0::numeric AS expense
-
-        FROM payments
-
-        WHERE status = 'verified'
-          ${branchFilter}
+        FROM payments p
+        WHERE p.status = 'verified'
+          ${paymentTrendFilters.length ? `AND ${paymentTrendFilters.join(" AND ")}` : ""}
 
         UNION ALL
 
         SELECT
-          income_date AS transaction_date,
-          amount AS income,
+          i.income_date AS transaction_date,
+          i.amount AS income,
           0::numeric AS expense
-
-        FROM income_transactions
-
-        WHERE status = 'approved'
-          ${branchFilter.replaceAll(
-            "branch_id",
-            "income_transactions.branch_id",
-          )}
+        FROM income_transactions i
+        WHERE i.status = 'approved'
+          ${incomeTrendFilters.length ? `AND ${incomeTrendFilters.join(" AND ")}` : ""}
 
         UNION ALL
 
         SELECT
-          expense_date AS transaction_date,
+          e.expense_date AS transaction_date,
           0::numeric AS income,
-          amount AS expense
-
-        FROM expenses
-
-        WHERE status = 'approved'
-          ${branchFilter.replaceAll("branch_id", "expenses.branch_id")}
+          e.amount AS expense
+        FROM expenses e
+        WHERE e.status = 'approved'
+          ${expenseTrendFilters.length ? `AND ${expenseTrendFilters.join(" AND ")}` : ""}
       )
 
       SELECT
         transaction_date AS date,
         COALESCE(SUM(income), 0) AS income,
         COALESCE(SUM(expense), 0) AS expense
-
       FROM transactions
-
       WHERE TRUE
         ${trendDateFilter}
-
       GROUP BY transaction_date
       ORDER BY transaction_date ASC
     `,
@@ -359,7 +388,7 @@ export async function getFinanceDashboard({
   );
 
   // ------------------------------------------
-  // 8. RESPONSE
+  // 9. RESPONSE
   // ------------------------------------------
 
   return {
@@ -404,34 +433,6 @@ export async function getFinanceDashboard({
 }
 
 // ==========================================
-// DATE HELPERS
-// ==========================================
-
-async function addDays(date, days) {
-  const result = await pool.query(
-    `
-      SELECT ($1::date + $2::int)::date AS date
-    `,
-    [date, days],
-  );
-
-  return result.rows[0].date;
-}
-
-async function addMonths(date, months) {
-  const result = await pool.query(
-    `
-      SELECT (
-        $1::date + ($2::text || ' months')::interval
-      )::date AS date
-    `,
-    [date, months],
-  );
-
-  return result.rows[0].date;
-}
-
-// ==========================================
 // INCOME TRANSACTION HELPERS
 // ==========================================
 
@@ -455,6 +456,7 @@ function generateIncomeNumber() {
 // ==========================================
 
 export async function getIncomeTransactions({
+  organizationId = null,
   branchId = null,
   categoryId = null,
   status = null,
@@ -463,13 +465,15 @@ export async function getIncomeTransactions({
   page = 1,
   limit = 10,
 } = {}) {
+  // ------------------------------------------
+  // 1. BUILD FILTERS
+  // ------------------------------------------
+
   const values = [];
   const filters = [];
 
-  if (branchId) {
-    values.push(branchId);
-    filters.push(`i.branch_id = $${values.length}`);
-  }
+  // Batasi berdasarkan organisasi dan/atau cabang.
+  addFinanceScope(filters, values, { organizationId, branchId }, "i");
 
   if (categoryId) {
     values.push(categoryId);
@@ -493,18 +497,32 @@ export async function getIncomeTransactions({
 
   const whereClause = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
 
+  // ------------------------------------------
+  // 2. COUNT TRANSACTIONS
+  // ------------------------------------------
+
   const countResult = await pool.query(
     `
       SELECT COUNT(*)::int AS total
+
       FROM income_transactions i
+
       ${whereClause}
     `,
     values,
   );
 
+  // ------------------------------------------
+  // 3. PAGINATION
+  // ------------------------------------------
+
   const offset = (page - 1) * limit;
 
   const dataValues = [...values, limit, offset];
+
+  // ------------------------------------------
+  // 4. GET TRANSACTION DATA
+  // ------------------------------------------
 
   const result = await pool.query(
     `
@@ -540,6 +558,10 @@ export async function getIncomeTransactions({
     `,
     dataValues,
   );
+
+  // ------------------------------------------
+  // 5. RESPONSE
+  // ------------------------------------------
 
   const total = countResult.rows[0].total;
 
@@ -581,15 +603,19 @@ export async function getIncomeCategories() {
 // GET INCOME TRANSACTION DETAIL
 // ==========================================
 
-export async function getIncomeTransactionById({ id, branchId = null } = {}) {
+// ==========================================
+// GET INCOME TRANSACTION DETAIL
+// ==========================================
+
+export async function getIncomeTransactionById({
+  id,
+  organizationId = null,
+  branchId = null,
+} = {}) {
   const values = [id];
+  const filters = ["i.id = $1"];
 
-  let branchFilter = "";
-
-  if (branchId) {
-    values.push(branchId);
-    branchFilter = `AND i.branch_id = $${values.length}`;
-  }
+  addFinanceScope(filters, values, { organizationId, branchId }, "i");
 
   const result = await pool.query(
     `
@@ -602,8 +628,7 @@ export async function getIncomeTransactionById({ id, branchId = null } = {}) {
       LEFT JOIN income_categories c
         ON c.id = i.category_id
 
-      WHERE i.id = $1
-        ${branchFilter}
+      WHERE ${filters.join(" AND ")}
 
       LIMIT 1
     `,
@@ -612,7 +637,6 @@ export async function getIncomeTransactionById({ id, branchId = null } = {}) {
 
   return result.rows[0] || null;
 }
-
 // ==========================================
 // VALIDATE INCOME CATEGORY
 // ==========================================
@@ -645,7 +669,11 @@ async function validateIncomeCategory(categoryId) {
 // VALIDATE ACTIVE BRANCH
 // ==========================================
 
-async function validateActiveBranch(branchId) {
+// ==========================================
+// VALIDATE ACTIVE BRANCH
+// ==========================================
+
+async function validateActiveBranch(branchId, organizationId = null) {
   if (!branchId) {
     const error = new Error("Cabang wajib dipilih.");
     error.statusCode = 400;
@@ -658,13 +686,19 @@ async function validateActiveBranch(branchId) {
       FROM branches
       WHERE id = $1
         AND is_active = TRUE
+        AND (
+          $2::uuid IS NULL
+          OR organization_id = $2::uuid
+        )
       LIMIT 1
     `,
-    [branchId],
+    [branchId, organizationId],
   );
 
   if (!result.rows.length) {
-    const error = new Error("Cabang tidak ditemukan atau sudah tidak aktif.");
+    const error = new Error(
+      "Cabang tidak ditemukan, tidak aktif, atau bukan bagian dari organisasi Anda.",
+    );
 
     error.statusCode = 400;
     throw error;
@@ -676,6 +710,7 @@ async function validateActiveBranch(branchId) {
 // ==========================================
 
 export async function createIncomeTransaction({
+  organizationId = null,
   branchId,
   categoryId = null,
   incomeDate,
@@ -686,10 +721,11 @@ export async function createIncomeTransaction({
   notes = null,
   userId,
 }) {
-  await validateActiveBranch(branchId);
+  await validateActiveBranch(branchId, organizationId);
   await validateIncomeCategory(categoryId);
 
   const incomeNumber = generateIncomeNumber();
+
   const result = await pool.query(
     `
       INSERT INTO income_transactions (
@@ -710,7 +746,6 @@ export async function createIncomeTransaction({
         $1, $2, $3, $4, $5, $6, $7, $8,
         'approved', $9, $9, $10
       )
-
       RETURNING *
     `,
     [
@@ -736,6 +771,7 @@ export async function createIncomeTransaction({
 
 export async function updateIncomeTransaction({
   id,
+  organizationId = null,
   branchId = null,
   categoryId,
   incomeDate,
@@ -746,25 +782,29 @@ export async function updateIncomeTransaction({
   notes,
 }) {
   // ==========================================
-  // 1. VALIDASI TRANSAKSI DAN CABANG
+  // VALIDASI TRANSAKSI DAN SCOPE AKSES
   // ==========================================
 
   const existingValues = [id];
-  let existingBranchFilter = "";
+  const existingFilters = ["i.id = $1"];
 
-  if (branchId) {
-    existingValues.push(branchId);
-    existingBranchFilter = `AND i.branch_id = $${existingValues.length}`;
-  }
+  addFinanceScope(
+    existingFilters,
+    existingValues,
+    { organizationId, branchId },
+    "i",
+  );
 
   const existingResult = await pool.query(
     `
-      SELECT i.id, i.branch_id, i.status
+      SELECT
+        i.id,
+        i.branch_id,
+        i.status
       FROM income_transactions i
       INNER JOIN branches b
         ON b.id = i.branch_id
-      WHERE i.id = $1
-        ${existingBranchFilter}
+      WHERE ${existingFilters.join(" AND ")}
         AND b.is_active = TRUE
       LIMIT 1
     `,
@@ -776,7 +816,7 @@ export async function updateIncomeTransaction({
   }
 
   // ==========================================
-  // 2. VALIDASI KATEGORI
+  // VALIDASI KATEGORI
   // ==========================================
 
   if (categoryId !== undefined) {
@@ -784,7 +824,7 @@ export async function updateIncomeTransaction({
   }
 
   // ==========================================
-  // 3. SUSUN DATA UPDATE
+  // SUSUN DATA UPDATE
   // ==========================================
 
   const updateValues = [id];
@@ -829,24 +869,22 @@ export async function updateIncomeTransaction({
     throw error;
   }
 
-  // Pemasukan manual tetap berstatus approved.
   updates.push("status = 'approved'");
   updates.push("updated_at = NOW()");
 
   // ==========================================
-  // 4. SUSUN FILTER UPDATE
+  // UPDATE DENGAN SCOPE ORGANISASI DAN CABANG
   // ==========================================
 
   const updateConditions = ["i.id = $1"];
 
-  // Parameter cabang harus ditambahkan ke updateValues
-  // secara terpisah dari parameter pemeriksaan awal.
-  if (branchId) {
-    updateValues.push(branchId);
-    updateConditions.push(`i.branch_id = $${updateValues.length}`);
-  }
+  addFinanceScope(
+    updateConditions,
+    updateValues,
+    { organizationId, branchId },
+    "i",
+  );
 
-  // Pastikan cabang transaksi masih aktif.
   updateConditions.push(`
     EXISTS (
       SELECT 1
@@ -855,10 +893,6 @@ export async function updateIncomeTransaction({
         AND b.is_active = TRUE
     )
   `);
-
-  // ==========================================
-  // 5. EKSEKUSI UPDATE
-  // ==========================================
 
   const updateResult = await pool.query(
     `
