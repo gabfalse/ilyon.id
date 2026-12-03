@@ -317,7 +317,7 @@ export default function Home() {
               <h3 className="text-sm font-bold">Informasi pendaftaran siswa</h3>
               <p className="mt-1 text-xs leading-6 text-gray-500 sm:text-sm">
                 Orang tua dapat membuat akun terlebih dahulu, untuk mendaftarkan
-                anak.
+                siswa.
               </p>
             </div>
           </div>
@@ -338,7 +338,7 @@ export default function Home() {
             <h2 className="mt-4 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
               Setiap Anak Memiliki
               <span className="block text-[#529F93]">
-                Cara Belajar yang Berbeda.
+                Cara Belajar Yang Berbeda.
               </span>
             </h2>
 
