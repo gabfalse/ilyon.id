@@ -198,7 +198,7 @@ export default function Home() {
       {/* HERO */}
       {/* ====================================== */}
 
-      <section className="relative flex min-h-[570px] items-center justify-center overflow-hidden bg-[#FCFAF5] px-5 py-24 sm:min-h-[650px]">
+      <section className="relative flex min-h-[570px] items-center justify-center overflow-hidden bg-white px-5 py-24 sm:min-h-[650px]">
         <div className="pointer-events-none absolute -left-24 top-10 h-64 w-64 rounded-full bg-[#70B8AE]/10 blur-3xl" />
         <div className="pointer-events-none absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-[#F2BD4B]/10 blur-3xl" />
 
